@@ -28,6 +28,7 @@ export async function updateUserProfile(data: { name?: string; image?: string })
     const user = await prisma.user.update({
       where: { id: userId },
       data: validated,
+      select: { id: true, name: true, image: true },
     });
 
     logger.info("User profile updated", { userId });
