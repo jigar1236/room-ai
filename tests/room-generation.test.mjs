@@ -15,6 +15,10 @@ registerHooks({
   },
 });
 
+delete process.env.AI_GATEWAY_API_KEY;
+delete process.env.AI_GATEWAY_ENDPOINT;
+delete process.env.AI_GATEWAY_MODEL;
+
 const { generateDesignImages, ImageGenerationError, isImageGenerationConfigured } = await import("../lib/imagen.ts");
 const input = {
   originalImageUrl: "https://storage.example/original.jpg",
@@ -28,9 +32,6 @@ function providerResponse(data) {
   return Response.json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/webp", data } }] } }] });
 }
 
-delete process.env.AI_GATEWAY_API_KEY;
-delete process.env.AI_GATEWAY_ENDPOINT;
-delete process.env.AI_GATEWAY_MODEL;
 
 test("room editing flow never silently falls back", async (t) => {
   const originalFetch = globalThis.fetch;
@@ -55,7 +56,7 @@ test("room editing flow never silently falls back", async (t) => {
     const payload = JSON.parse(options.body);
     const [textPart, imagePart] = payload.contents[0].parts;
     assert.ok(textPart.text.includes(input.instructions));
-    assert.ok(textPart.text.includes("overrides") || textPart.text.includes("override"));
+    assert.ok(textPart.text.includes("Follow it even if it conflicts with the selected style"));
     assert.deepEqual(imagePart.inlineData, {
       mimeType: input.sourceImage.mimeType,
       data: input.sourceImage.bytes.toString("base64"),

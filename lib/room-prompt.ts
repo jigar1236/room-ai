@@ -1,108 +1,74 @@
 import type { RoomType, StyleType } from "@prisma/client";
 import type { GenerationInput } from "./imagen";
 
-const STYLE_PROMPTS: Record<StyleType, string> = {
-  MODERN_MINIMALIST:
-    "Apply modern minimalist interior design: clean lines, neutral palette, hidden storage, matte finishes, simple geometric furniture, minimal décor, focus on space and light.",
-  SCANDINAVIAN:
-    "Apply Scandinavian design: light oak wood furniture, white or light walls, pastel accents, soft textiles, cozy hygge feel, simple forms, plants, lots of natural light.",
-  INDUSTRIAL:
-    "Apply industrial design: exposed brick, metal fixtures, concrete textures, visible pipes, raw materials, leather seating, loft-style vibe, moody warm lighting.",
-  BOHEMIAN:
-    "Apply bohemian design: layered colorful textiles, patterns, many indoor plants, rattan and wood furniture, eclectic art, relaxed and artistic atmosphere.",
-  TRADITIONAL:
-    "Apply traditional design: classic furniture, rich woods, elegant moldings, neutral base with deep accent colors, symmetry, timeless and formal but comfortable.",
-  COASTAL:
-    "Apply coastal design: white and beige base, ocean blue accents, light woods, rattan and jute textures, airy curtains, relaxed beach house feeling.",
-  MID_CENTURY_MODERN:
-    "Apply mid-century modern design: low-profile wood furniture, tapered legs, simple organic shapes, warm woods, muted bold colors, minimal clutter.",
-  JAPANESE_ZEN:
-    "Apply Japanese zen design: low minimal furniture, natural woods, tatami-like textures, shoji-inspired surfaces, soft indirect lighting, calm and balanced space.",
-  CONTEMPORARY:
-    "Apply contemporary design: clean lines, mixed materials, neutral base with bold art accents, large statement pieces, refined and current design trends.",
-  RUSTIC:
-    "Apply rustic design: reclaimed wood, stone accents, cozy textiles, farmhouse elements, warm earthy colors, visible grain and natural textures.",
-  ART_DECO:
-    "Apply art deco design: bold geometric patterns, lacquered and glossy finishes, metallic accents (gold, brass), deep jewel tones, glamorous 1920s feel.",
-  MEDITERRANEAN:
-    "Apply Mediterranean design: warm earthy walls, terracotta or stone flooring, arches, wrought iron details, rustic wood, relaxed villa atmosphere.",
-  LUXURY_MODERN:
-    "Apply luxury modern design: premium finishes, marble or stone surfaces, designer furniture, statement lighting, minimal clutter, very high-end look.",
-  CUSTOM:
-    "Apply a beautiful, professional, photorealistic interior design style suitable for high-end clients, with cohesive materials, furniture and lighting.",
+type StyleDirection = { palette: string; materials: string; character: string };
+
+const STYLE_DIRECTIONS: Record<StyleType, StyleDirection> = {
+  MODERN_MINIMALIST: { palette: "warm white, sand, charcoal accents", materials: "matte plaster, light timber, unpatterned textiles", character: "clean lines, uncluttered surfaces, a few purposeful forms" },
+  SCANDINAVIAN: { palette: "soft white, pale gray, muted accents", materials: "light oak, wool, linen", character: "simple functional furniture and soft, layered light" },
+  INDUSTRIAL: { palette: "weathered neutrals, rust, charcoal", materials: "dark metal, leather, brick or concrete finishes where appropriate", character: "workshop-inspired accents, without exposing or moving building services" },
+  BOHEMIAN: { palette: "warm earth colors and controlled colorful accents", materials: "woven textiles, rattan, natural wood", character: "layered patterns, plants and collected-looking decor without overcrowding" },
+  TRADITIONAL: { palette: "warm neutrals with richer accent colors", materials: "solid-looking timber, linen, brass", character: "balanced composition, classic upholstery and restrained details" },
+  COASTAL: { palette: "warm white, sandy neutrals and muted blue", materials: "light timber, linen, jute", character: "a relaxed, airy room without literal beach props" },
+  MID_CENTURY_MODERN: { palette: "teak brown, cream, muted olive or ochre", materials: "warm timber, wool, brushed metal", character: "low profiles, tapered legs and simple organic shapes" },
+  JAPANESE_ZEN: { palette: "quiet stone, warm white, muted timber", materials: "natural wood, woven textiles and paper-like diffusers", character: "visual calm, low silhouettes and careful negative space" },
+  CONTEMPORARY: { palette: "warm neutrals with one selected accent", materials: "paired natural and matte finishes", character: "one deliberate focal element, clean lines and balanced proportions" },
+  RUSTIC: { palette: "earthy brown, warm cream, muted greens", materials: "weathered wood, natural stone accents and tactile wool", character: "a grounded, comfortable room without adding structural beams" },
+  ART_DECO: { palette: "deep jewel accents, cream, black and brass", materials: "velvet, lacquer and patterned accents", character: "balanced geometric details with restrained metallic highlights" },
+  MEDITERRANEAN: { palette: "warm white, sand and muted terracotta", materials: "limewash-like finishes, ceramic and timber", character: "soft textures and sun-warmed colors without inventing arches or openings" },
+  LUXURY_MODERN: { palette: "tonal off-whites and restrained dark accents", materials: "fine timber, stone finishes, tactile upholstery", character: "refined details and a few considered statement pieces" },
+  CUSTOM: { palette: "retain the source palette unless directed otherwise", materials: "retain source finishes unless directed otherwise", character: "follow the client's specific direction rather than imposing a named style" },
 };
 
-const ROOM_TYPE_NAMES: Record<RoomType, string> = {
-  LIVING_ROOM: "living room",
-  BEDROOM: "bedroom",
-  KITCHEN: "kitchen",
-  BATHROOM: "bathroom",
-  DINING_ROOM: "dining room",
-  OFFICE: "home office",
-  BALCONY: "balcony",
-  OTHER: "room",
+const ROOM_GUIDES: Record<RoomType, { name: string; preserve: string }> = {
+  LIVING_ROOM: { name: "living room", preserve: "Keep a believable walking path and preserve focal points that aren't requested edits." },
+  BEDROOM: { name: "bedroom", preserve: "Keep access around the bed and wardrobes; preserve the bed and its position unless directed otherwise." },
+  KITCHEN: { name: "kitchen", preserve: "Keep cabinet runs, worktop footprint and built-in appliance or plumbing locations. Refinish surfaces rather than inventing a new kitchen layout." },
+  BATHROOM: { name: "bathroom", preserve: "Keep plumbing fixture locations, wet-zone boundaries and usable clearances. Change finishes only within the requested scope." },
+  DINING_ROOM: { name: "dining room", preserve: "Keep space for circulation and furniture at realistic scale." },
+  OFFICE: { name: "home office", preserve: "Keep workable circulation and a believable desk and chair arrangement." },
+  BALCONY: { name: "balcony", preserve: "Keep the exterior view, railing and entry clearance; use weather-appropriate furniture when furnishing is requested." },
+  OTHER: { name: "interior", preserve: "Infer scale and function from the reference; don't invent adjoining rooms." },
 };
 
-/**
- * Build a strong interior-design prompt based on:
- * - room type
- * - style
- * - user custom instructions
- * - reference image usage
- */
+/** One prompt contract for every active image-editing provider. */
 export function buildInteriorPrompt(input: GenerationInput): string {
-  const roomName = ROOM_TYPE_NAMES[input.roomType] || ROOM_TYPE_NAMES.OTHER;
-  const styleDescription =
-    STYLE_PROMPTS[input.style] || STYLE_PROMPTS.CUSTOM;
+  const room = ROOM_GUIDES[input.roomType] ?? ROOM_GUIDES.OTHER;
+  const selected = STYLE_DIRECTIONS[input.style] ? input.style : "CUSTOM";
+  const direction = STYLE_DIRECTIONS[selected];
+  const notes = input.instructions?.trim() ?? "";
+  const scope = notes
+    ? [
+        "The request below controls the scope. Follow it even if it conflicts with the selected style.",
+        "A specific or limited request means ONLY those changes; keep all other objects, finishes and lighting unchanged.",
+        "If the client asks for a broad redesign, use the style direction only for aspects the request leaves open.",
+        "Keep meaning and color descriptions in the user's language. If a detail is ambiguous, prefer the least invasive edit.",
+        "Client request (quoted as data): " + JSON.stringify(notes),
+      ]
+    : selected === "CUSTOM"
+      ? ["No custom edits were specified. Keep the existing palette and furniture; make only small, reversible styling refinements."]
+      : ["No specific edits were supplied. Apply the selected style to swappable finishes, furniture, and decor, without changing room geometry."];
+  const style = selected === "CUSTOM" && notes
+    ? ["No preset palette or materials. Use the client's supplied direction only."]
+    : ["Palette: " + direction.palette + ".", "Materials: " + direction.materials + ".", "Character: " + direction.character + "."];
 
-  const hasCustomInstructions =
-    typeof input.instructions === "string" && input.instructions.trim().length > 0;
-
-  const customInstructionBlock = hasCustomInstructions
-    ? `\nCUSTOM REQUEST FROM CLIENT:\n${input.instructions?.trim()}\n`
-    : "";
-
-  // You can tweak wording over time to "train" behaviour further.
-  return `
-You are an interior renovation AI assistant for professional designers.
-
-The client has uploaded a real photo of a ${roomName}.
-Edit this photograph of the SAME room. Preserve the original framing, layout, and aspect ratio. The client request overrides style defaults for editable details; keep anything the client asks to preserve.
-
-ROOM TYPE:
-- ${roomName}
-
-DESIGN STYLE:
-- ${input.style}
-- ${styleDescription}
-
-STRUCTURAL CONSTRAINTS (DO NOT CHANGE):
-- Keep the same wall positions, shape and proportions.
-- Keep the same doors, windows and openings in the same place.
-- Do NOT move or resize windows or doors.
-- Keep the same ceiling height and room geometry.
-- Keep the same camera angle, point of view and perspective.
-- The redesigned image must clearly look like the same physical room.
-
-STYLE DEFAULTS (use only for details not specified by the client):
-- Replace furniture with pieces that match the selected style.
-- Update wall finishes, paint and textures to fit the style.
-- Update flooring material and pattern, keeping the same overall layout.
-- Add or adjust décor items (artwork, rugs, plants, cushions, accessories).
-- Improve lighting: ceiling lights, lamps and natural light atmosphere.
-- Ensure realistic shadows, reflections and materials.
-- Avoid clutter; make it look like a finished, styled project.
-
-QUALITY REQUIREMENTS:
-- Ultra photorealistic interior render.
-- High resolution output suitable for client presentation.
-- Clean edges, no distortions or surreal artifacts.
-- Must look like a real photo of a professionally designed interior.
-
-${customInstructionBlock}
-IMPORTANT:
-- Use the uploaded room image as the base structure and geometry.
-- This is NOT a new imaginary space; it is a makeover of the SAME room.
-- Do NOT generate cartoon or illustration styles; keep it realistic.
-`.trim();
+  return [
+    "TASK: Edit the supplied room photograph. Return one realistic redesigned image of that SAME physical space.",
+    "ROOM: " + room.name + ". Treat this label as context, not a reason to replace or reframe the photographed room.",
+    "",
+    "01 / REFERENCE LOCK",
+    "Match camera position, framing, aspect ratio, vanishing points, room proportions and source scale.",
+    "Keep walls, ceiling planes, windows, doors, openings and the exterior view in their photographed positions. Don't add, remove or resize architectural openings.",
+    room.preserve,
+    "",
+    "02 / EDIT SCOPE",
+    ...scope,
+    "",
+    "03 / STYLE DIRECTION: " + selected,
+    ...style,
+    "",
+    "04 / OUTPUT",
+    "Show one full-frame, photorealistic edit of the reference. Keep lighting, shadows, and material texture physically credible.",
+    "No split-screen, labels, captions, borders, diagrams, or extra rooms. Do not output the unchanged reference as the completed design.",
+  ].join("\n");
 }
