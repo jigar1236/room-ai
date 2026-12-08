@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyWebhookSignature } from "@/lib/razorpay";
+import { reconcileCapturedPayment, verifyWebhookSignature } from "@/lib/razorpay-webhook";
 import { prisma } from "@/lib/prisma";
 import { addCredits } from "@/lib/credits";
 import { CreditTransactionType, SubscriptionStatus } from "@prisma/client";
@@ -7,27 +7,26 @@ import { logger } from "@/lib/logger";
 
 export async function POST(request: NextRequest) {
   try {
-    const signature = request.headers.get("x-razorpay-signature");
-
-    if (!signature) {
-      return NextResponse.json(
-        { error: "Missing signature" },
-        { status: 401 }
-      );
+    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    if (!secret?.trim()) {
+      logger.error("Razorpay webhook secret is missing");
+      return NextResponse.json({ error: "Webhook unavailable" }, { status: 503 });
     }
 
-    const body = await request.text();
-    const payload = JSON.parse(body);
+    const signature = request.headers.get("x-razorpay-signature");
+    const body = new Uint8Array(await request.arrayBuffer());
+    if (!signature || !verifyWebhookSignature(body, signature, secret)) {
+      return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+    }
 
-    // Verify webhook signature
-    const isValid = verifyWebhookSignature(body, signature);
-
-    if (!isValid) {
-      logger.error("Invalid webhook signature", { event: payload.event });
-      return NextResponse.json(
-        { error: "Invalid signature" },
-        { status: 401 }
-      );
+    let payload;
+    try {
+      payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+    } catch {
+      return NextResponse.json({ error: "Invalid webhook payload" }, { status: 400 });
+    }
+    if (typeof payload?.event !== "string") {
+      return NextResponse.json({ error: "Invalid webhook event" }, { status: 400 });
     }
 
     logger.info("Razorpay webhook received", {
@@ -38,9 +37,18 @@ export async function POST(request: NextRequest) {
     // Handle different webhook events
     switch (payload.event) {
       case "payment.authorized":
-      case "payment.captured":
-        await handlePaymentSuccess(payload.payload.payment.entity);
+      case "payment.failed":
+        // An individual payment attempt does not settle or close its order.
         break;
+
+      case "payment.captured": {
+        const payment = payload.payload?.payment?.entity;
+        if (!payment || typeof payment !== "object") {
+          return NextResponse.json({ error: "Invalid payment payload" }, { status: 400 });
+        }
+        await reconcileCapturedPayment(prisma, payment);
+        break;
+      }
 
       case "subscription.activated":
       case "subscription.charged":
@@ -49,10 +57,6 @@ export async function POST(request: NextRequest) {
 
       case "subscription.cancelled":
         await handleSubscriptionCancelled(payload.payload.subscription.entity);
-        break;
-
-      case "payment.failed":
-        await handlePaymentFailed(payload.payload.payment.entity);
         break;
 
       default:
@@ -66,46 +70,6 @@ export async function POST(request: NextRequest) {
       { error: "Webhook processing failed" },
       { status: 500 }
     );
-  }
-}
-
-async function handlePaymentSuccess(payment: any) {
-  try {
-    // Find order by payment ID
-    const order = await prisma.order.findFirst({
-      where: {
-        razorpayOrderId: payment.order_id,
-        status: "pending",
-      },
-    });
-
-    if (order) {
-      // Update order status
-      await prisma.order.update({
-        where: { id: order.id },
-        data: {
-          status: "completed",
-          razorpayPaymentId: payment.id,
-        },
-      });
-
-      // Add credits to user
-      await addCredits(
-        order.userId,
-        order.credits,
-        CreditTransactionType.PURCHASED,
-        `Credit pack purchase - Order ${order.razorpayOrderId}`,
-        order.id
-      );
-
-      logger.info("Payment processed, credits added", {
-        orderId: order.id,
-        userId: order.userId,
-        credits: order.credits,
-      });
-    }
-  } catch (error) {
-    logger.error("Error handling payment success", error);
   }
 }
 
@@ -177,30 +141,3 @@ async function handleSubscriptionCancelled(subscription: any) {
     logger.error("Error handling subscription cancellation", error);
   }
 }
-
-async function handlePaymentFailed(payment: any) {
-  try {
-    const order = await prisma.order.findFirst({
-      where: {
-        razorpayOrderId: payment.order_id,
-      },
-    });
-
-    if (order) {
-      await prisma.order.update({
-        where: { id: order.id },
-        data: {
-          status: "failed",
-        },
-      });
-
-      logger.info("Payment failed", {
-        orderId: order.id,
-        paymentId: payment.id,
-      });
-    }
-  } catch (error) {
-    logger.error("Error handling payment failure", error);
-  }
-}
-
