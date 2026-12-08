@@ -8,138 +8,20 @@
  * - Applies chosen style + custom instructions
  */
 
-import { RoomType, StyleType } from "@prisma/client";
-import { GeneratedImageResult, GenerationInput } from "../imagen";
+import type { GeneratedImageResult, GenerationInput } from "../imagen";
+import { buildInteriorPrompt } from "../room-prompt";
 import { logger } from "../logger";
 
 const AI_GATEWAY_API_KEY = process.env.AI_GATEWAY_API_KEY;
-const AI_GATEWAY_ENDPOINT = process.env.AI_GATEWAY_ENDPOINT || "https://api.aigateway.com/v1/images/generate";
-const AI_GATEWAY_MODEL = process.env.AI_GATEWAY_MODEL || "stable-diffusion-xl";
+const AI_GATEWAY_ENDPOINT = process.env.AI_GATEWAY_ENDPOINT;
+const AI_GATEWAY_MODEL = process.env.AI_GATEWAY_MODEL;
 
 // --- STYLE PROMPTS (INTERIOR DESIGN FOCUSED) ---
-const STYLE_PROMPTS: Record<StyleType, string> = {
-  MODERN_MINIMALIST:
-    "Apply modern minimalist interior design: clean lines, neutral palette, hidden storage, matte finishes, simple geometric furniture, minimal décor, focus on space and light.",
-  SCANDINAVIAN:
-    "Apply Scandinavian design: light oak wood furniture, white or light walls, pastel accents, soft textiles, cozy hygge feel, simple forms, plants, lots of natural light.",
-  INDUSTRIAL:
-    "Apply industrial design: exposed brick, metal fixtures, concrete textures, visible pipes, raw materials, leather seating, loft-style vibe, moody warm lighting.",
-  BOHEMIAN:
-    "Apply bohemian design: layered colorful textiles, patterns, many indoor plants, rattan and wood furniture, eclectic art, relaxed and artistic atmosphere.",
-  TRADITIONAL:
-    "Apply traditional design: classic furniture, rich woods, elegant moldings, neutral base with deep accent colors, symmetry, timeless and formal but comfortable.",
-  COASTAL:
-    "Apply coastal design: white and beige base, ocean blue accents, light woods, rattan and jute textures, airy curtains, relaxed beach house feeling.",
-  MID_CENTURY_MODERN:
-    "Apply mid-century modern design: low-profile wood furniture, tapered legs, simple organic shapes, warm woods, muted bold colors, minimal clutter.",
-  JAPANESE_ZEN:
-    "Apply Japanese zen design: low minimal furniture, natural woods, tatami-like textures, shoji-inspired surfaces, soft indirect lighting, calm and balanced space.",
-  CONTEMPORARY:
-    "Apply contemporary design: clean lines, mixed materials, neutral base with bold art accents, large statement pieces, refined and current design trends.",
-  RUSTIC:
-    "Apply rustic design: reclaimed wood, stone accents, cozy textiles, farmhouse elements, warm earthy colors, visible grain and natural textures.",
-  ART_DECO:
-    "Apply art deco design: bold geometric patterns, lacquered and glossy finishes, metallic accents (gold, brass), deep jewel tones, glamorous 1920s feel.",
-  MEDITERRANEAN:
-    "Apply Mediterranean design: warm earthy walls, terracotta or stone flooring, arches, wrought iron details, rustic wood, relaxed villa atmosphere.",
-  LUXURY_MODERN:
-    "Apply luxury modern design: premium finishes, marble or stone surfaces, designer furniture, statement lighting, minimal clutter, very high-end look.",
-  CUSTOM:
-    "Apply a beautiful, professional, photorealistic interior design style suitable for high-end clients, with cohesive materials, furniture and lighting.",
-};
-
-const ROOM_TYPE_NAMES: Record<RoomType, string> = {
-  LIVING_ROOM: "living room",
-  BEDROOM: "bedroom",
-  KITCHEN: "kitchen",
-  BATHROOM: "bathroom",
-  DINING_ROOM: "dining room",
-  OFFICE: "home office",
-  BALCONY: "balcony",
-  OTHER: "room",
-};
-
-/**
- * Build a strong interior-design prompt based on:
- * - room type
- * - style
- * - user custom instructions
- * - reference image usage
- */
-function buildInteriorPrompt(input: GenerationInput): string {
-  const roomName = ROOM_TYPE_NAMES[input.roomType] || ROOM_TYPE_NAMES.OTHER;
-  const styleDescription =
-    STYLE_PROMPTS[input.style] || STYLE_PROMPTS.CUSTOM;
-
-  const hasCustomInstructions =
-    typeof input.instructions === "string" && input.instructions.trim().length > 0;
-
-  const customInstructionBlock = hasCustomInstructions
-    ? `\nCUSTOM REQUEST FROM CLIENT:\n${input.instructions?.trim()}\n`
-    : "";
-
-  // You can tweak wording over time to "train" behaviour further.
-  return `
-You are an interior renovation AI assistant for professional designers.
-
-The client has uploaded a real photo of a ${roomName}. 
-Your job is to redesign ONLY the interior of that SAME room, keeping the architecture and perspective consistent.
-
-ROOM TYPE:
-- ${roomName}
-
-DESIGN STYLE:
-- ${input.style}
-- ${styleDescription}
-
-STRUCTURAL CONSTRAINTS (DO NOT CHANGE):
-- Keep the same wall positions, shape and proportions.
-- Keep the same doors, windows and openings in the same place.
-- Do NOT move or resize windows or doors.
-- Keep the same ceiling height and room geometry.
-- Keep the same camera angle, point of view and perspective.
-- The redesigned image must clearly look like the same physical room.
-
-WHAT YOU MUST CHANGE (DESIGN TRANSFORMATION):
-- Replace furniture with pieces that match the selected style.
-- Update wall finishes, paint and textures to fit the style.
-- Update flooring material and pattern, keeping the same overall layout.
-- Add or adjust décor items (artwork, rugs, plants, cushions, accessories).
-- Improve lighting: ceiling lights, lamps and natural light atmosphere.
-- Ensure realistic shadows, reflections and materials.
-- Avoid clutter; make it look like a finished, styled project.
-
-QUALITY REQUIREMENTS:
-- Ultra photorealistic interior render.
-- High resolution output suitable for client presentation.
-- Clean edges, no distortions or surreal artifacts.
-- Must look like a real photo of a professionally designed interior.
-
-${customInstructionBlock}
-IMPORTANT:
-- Use the uploaded room image as the base structure and geometry.
-- This is NOT a new imaginary space; it is a makeover of the SAME room.
-- Do NOT generate cartoon or illustration styles; keep it realistic.
-`.trim();
-}
-
 /**
  * Check if AI Gateway API is configured
  */
 export function isAIGatewayConfigured(): boolean {
-  return !!AI_GATEWAY_API_KEY;
-}
-
-/**
- * Convert image URL → base64
- */
-async function imageUrlToBase64(url: string): Promise<string> {
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error("Failed to fetch original image");
-  }
-  const buffer = await res.arrayBuffer();
-  return Buffer.from(buffer).toString("base64");
+  return Boolean(AI_GATEWAY_API_KEY && AI_GATEWAY_ENDPOINT && AI_GATEWAY_MODEL);
 }
 
 /**
@@ -150,26 +32,14 @@ export async function generateWithAIGateway(
   input: GenerationInput,
   numVariations: number
 ): Promise<GeneratedImageResult[]> {
-  if (!AI_GATEWAY_API_KEY) {
+  if (!AI_GATEWAY_API_KEY || !AI_GATEWAY_ENDPOINT || !AI_GATEWAY_MODEL) {
     throw new Error("AI_GATEWAY_API_KEY is not configured");
   }
 
   const prompt = buildInteriorPrompt(input);
   const results: GeneratedImageResult[] = [];
 
-  // Fetch reference image if provided (for style consistency and geometry)
-  let referenceImageBase64: string | null = null;
-  if (input.originalImageUrl) {
-    try {
-      referenceImageBase64 = await imageUrlToBase64(input.originalImageUrl);
-      console.log("✓ Reference image loaded for style consistency");
-    } catch (e) {
-      console.warn(
-        "⚠️ Failed to load reference image, continuing without it:",
-        e
-      );
-    }
-  }
+  const referenceImageBase64 = input.sourceImage.bytes.toString("base64");
 
   for (let i = 0; i < numVariations; i++) {
     try {
@@ -184,19 +54,13 @@ export async function generateWithAIGateway(
         model: AI_GATEWAY_MODEL,
         prompt,
         n: 1, // Generate one image per request
-        size: "1024x1024", // Standard size for interior design
+        image: referenceImageBase64,
+        mode: "img2img",
       };
-
-      // Add reference image if available (for img2img)
-      if (referenceImageBase64) {
-        requestBody.image = referenceImageBase64;
-        requestBody.mode = "img2img"; // Indicate image-to-image mode
-      }
-
-      console.log(`📤 Request body keys: ${Object.keys(requestBody).join(", ")}`);
 
       const response = await fetch(AI_GATEWAY_ENDPOINT, {
         method: "POST",
+        signal: AbortSignal.timeout(34_000),
         headers: {
           "Authorization": `Bearer ${AI_GATEWAY_API_KEY}`,
           "Content-Type": "application/json",
@@ -205,26 +69,7 @@ export async function generateWithAIGateway(
       });
 
       if (!response.ok) {
-        const errorText = await response.text();
-        console.error(`❌ API Error Details:`);
-        console.error(`   Status: ${response.status} ${response.statusText}`);
-        console.error(`   Endpoint: ${AI_GATEWAY_ENDPOINT}`);
-        console.error(`   Response: ${errorText}`);
-        
-        // Provide helpful error message for 405
-        if (response.status === 405) {
-          throw new Error(
-            `AI Gateway API error: 405 Method Not Allowed. ` +
-            `The endpoint "${AI_GATEWAY_ENDPOINT}" may be incorrect. ` +
-            `Please check your AI_GATEWAY_ENDPOINT environment variable. ` +
-            `Common endpoints: /v1/images/generations, /v1/chat/completions, /api/v1/generate. ` +
-            `Response: ${errorText}`
-          );
-        }
-        
-        throw new Error(
-          `AI Gateway API error: ${response.status} ${response.statusText} - ${errorText}`
-        );
+        throw new Error("AI Gateway image request failed with status " + response.status);
       }
 
       const data = await response.json();
@@ -250,7 +95,6 @@ export async function generateWithAIGateway(
       }
 
       if (!imageUrl && !imageBase64) {
-        console.error("Unexpected response format:", JSON.stringify(data, null, 2));
         throw new Error("Failed to parse image from AI Gateway response");
       }
 
