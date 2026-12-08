@@ -11,6 +11,8 @@ import Google from "next-auth/providers/google";
 
 const authConfig = {
   adapter: PrismaAdapter(prisma),
+  // Auth.js credentials sign-in requires JWT sessions when an adapter is present.
+  session: { strategy: "jwt" },
   providers: [
     Credentials({
       name: "credentials",
