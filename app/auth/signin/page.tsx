@@ -185,15 +185,14 @@ export default function SignInPage() {
                               {...field}
                               className="border-border focus:border-border/60 bg-card focus:bg-card"
                             />
-                            <span
-                              onClick={() => setShowPassword(!showPassword)}
-                              onKeyDown={() => setShowPassword(!showPassword)}
-                              role="button"
-                              tabIndex={0}
-                              className="text-muted-foreground absolute top-1/2 right-3 -translate-y-1/2 transform cursor-pointer"
+                            <button
+                              type="button"
+                              onClick={() => setShowPassword((visible) => !visible)}
+                              aria-label={showPassword ? "Hide password" : "Show password"}
+                              className="text-muted-foreground absolute top-1/2 right-3 -translate-y-1/2 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2"
                             >
-                              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                            </span>
+                              {showPassword ? <EyeOff aria-hidden="true" className="w-4 h-4" /> : <Eye aria-hidden="true" className="w-4 h-4" />}
+                            </button>
                           </div>
                         </FormControl>
                         <FormMessage className="text-destructive mt-2 min-h-[20px] font-bold" />
