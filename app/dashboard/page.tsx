@@ -1,428 +1,236 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "next-auth/react";
+import type { RoomType, StyleType } from "@prisma/client";
+import { ArrowUpRight, CircleAlert, Coins, ImageIcon, Loader2, WandSparkles } from "lucide-react";
+import Link from "next/link";
+import { toast } from "sonner";
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { UploadHero } from "@/components/upload-hero";
-import { StyleGrid } from "@/components/style-grid";
+import { DESIGN_STYLES, StyleGrid } from "@/components/style-grid";
 import { GenerationCard } from "@/components/generation-card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Sparkles,
-  Loader2,
-  Wand2,
-  ImageIcon,
-  Clock,
-  ChevronRight,
-  Zap,
-} from "lucide-react";
-import { toast } from "sonner";
-import { StyleType, RoomType } from "@prisma/client";
-import Link from "next/link";
 
-const ROOM_TYPES = [
-  { value: "LIVING_ROOM", label: "Living Room" },
+const ROOM_TYPES: { value: RoomType; label: string }[] = [
+  { value: "LIVING_ROOM", label: "Living room" },
   { value: "BEDROOM", label: "Bedroom" },
   { value: "KITCHEN", label: "Kitchen" },
   { value: "BATHROOM", label: "Bathroom" },
-  { value: "DINING_ROOM", label: "Dining Room" },
-  { value: "OFFICE", label: "Home Office" },
+  { value: "DINING_ROOM", label: "Dining room" },
+  { value: "OFFICE", label: "Home office" },
   { value: "BALCONY", label: "Balcony" },
   { value: "OTHER", label: "Other" },
 ];
+const DESIGN_COST = 1;
 
-interface GeneratedDesign {
-  id: string;
-  imageUrl: string;
-  isFavorite: boolean;
-}
-
-interface RecentDesign {
-  id: string;
-  originalUrl: string;
-  style: StyleType | null;
-  status: string;
-  createdAt: string;
-  generations: {
-    id: string;
-    imageUrl: string;
-    isFavorite: boolean;
-  }[];
-}
+interface GeneratedImage { id: string; imageUrl: string; isFavorite?: boolean }
+interface RecentDesign { id: string; generations: GeneratedImage[] }
+interface Result { original: string; images: GeneratedImage[]; style: string }
 
 export default function DashboardPage() {
-  const { data: session, status } = useSession();
-  const [selectedImage, setSelectedImage] = useState<{
-    file: File;
-    preview: string;
-  } | null>(null);
-  const [selectedStyle, setSelectedStyle] = useState<StyleType | null>(null);
+  const { status } = useSession();
+  const [selectedImage, setImage] = useState<{ file: File; preview: string } | null>(null);
+  const [selectedStyle, setStyle] = useState<StyleType | null>(null);
   const [roomType, setRoomType] = useState<RoomType>("LIVING_ROOM");
   const [instructions, setInstructions] = useState("");
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [generatedImages, setGeneratedImages] = useState<GeneratedDesign[]>([]);
-  const [recentDesigns, setRecentDesigns] = useState<RecentDesign[]>([]);
-  const [isLoadingRecent, setIsLoadingRecent] = useState(true);
+  const [generating, setGenerating] = useState(false);
+  const busy = useRef(false);
+  const [result, setResult] = useState<Result | null>(null);
+  const [selectedOutput, setOutput] = useState(0);
+  const [view, setView] = useState<"original" | "redesign">("redesign");
+  const [error, setError] = useState("");
+  const [recent, setRecent] = useState<RecentDesign[]>([]);
   const [credits, setCredits] = useState<number | null>(null);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const settingsHeading = useRef<HTMLHeadingElement>(null);
 
-  const userName = session?.user?.name?.split(" ")[0] || "Designer";
-
-  // Load recent designs and credits when session is ready
-  useEffect(() => {
-    if (status === "authenticated") {
-      loadRecentDesigns();
-      loadCredits();
+  async function refreshStudio() {
+    const [creditsResponse, designsResponse] = await Promise.allSettled([
+      fetch("/api/user/credits"),
+      fetch("/api/designs/recent"),
+    ]);
+    if (creditsResponse.status === "fulfilled" && creditsResponse.value.ok) {
+      const data = await creditsResponse.value.json().catch(() => null);
+      if (typeof data?.credits === "number") setCredits(data.credits);
     }
+    if (designsResponse.status === "fulfilled" && designsResponse.value.ok) {
+      const data = await designsResponse.value.json().catch(() => null);
+      if (Array.isArray(data?.designs)) setRecent(data.designs);
+    }
+  }
+
+  useEffect(() => {
+    if (status === "authenticated") void refreshStudio();
   }, [status]);
 
-  const loadRecentDesigns = async () => {
-    try {
-      const response = await fetch("/api/designs/recent");
-      if (response.ok) {
-        const data = await response.json();
-        setRecentDesigns(data.designs || []);
-      }
-    } catch (error) {
-      // Silent fail - recent designs are optional
-    } finally {
-      setIsLoadingRecent(false);
-    }
-  };
+  useEffect(() => {
+    if (result) resultHeading.current?.focus();
+  }, [result]);
 
-  const loadCredits = async () => {
-    try {
-      const response = await fetch("/api/user/credits");
-      if (response.ok) {
-        const data = await response.json();
-        setCredits(data.credits);
-      }
-    } catch (error) {
-      // Silent fail
-    }
-  };
+  function changeImage(file?: File, preview?: string) {
+    setImage(file && preview ? { file, preview } : null);
+    setResult(null);
+    setError("");
+  }
 
-  const handleImageSelect = (file: File, preview: string) => {
-    setSelectedImage({ file, preview });
-    setGeneratedImages([]);
-  };
-
-  const handleGenerate = async () => {
-    if (!selectedImage || !selectedStyle) {
-      toast.error("Please upload an image and select a style");
+  async function generate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedImage || !selectedStyle || busy.current) return;
+    if (credits !== null && credits < DESIGN_COST) {
+      setError("You need one credit to create a redesign.");
       return;
     }
-
-    if (credits !== null && credits < 1) {
-      toast.error("Insufficient credits. Please purchase more credits to continue.");
-      return;
-    }
-
-    setIsGenerating(true);
-    setGeneratedImages([]);
+    busy.current = true;
+    setGenerating(true);
+    setError("");
 
     try {
-      const formData = new FormData();
-      formData.append("image", selectedImage.file);
-      formData.append("style", selectedStyle);
-      formData.append("roomType", roomType);
-      if (instructions.trim()) {
-        formData.append("instructions", instructions.trim());
-      }
-
-      const response = await fetch("/api/generate", {
-        method: "POST",
-        body: formData,
-      });
-
+      const payload = new FormData();
+      payload.set("image", selectedImage.file);
+      payload.set("style", selectedStyle);
+      payload.set("roomType", roomType);
+      if (instructions.trim()) payload.set("instructions", instructions.trim());
+      const response = await fetch("/api/generate", { method: "POST", body: payload });
+      const data = await response.json().catch(() => null);
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || "Generation failed");
+        const message = data?.error ?? data?.message;
+        throw new Error(typeof message === "string" && response.status < 500
+          ? message
+          : response.status === 503
+            ? "Redesigns are temporarily unavailable. Your photo and choices are still here."
+            : "We couldn’t create a redesign. Your photo and choices are still here.");
       }
-
-      const data = await response.json();
-
-      if (data.generations && data.generations.length > 0) {
-        setGeneratedImages(
-          data.generations.map((gen: any) => ({
-            id: gen.id,
-            imageUrl: gen.imageUrl,
-            isFavorite: gen.isFavorite || false,
-          }))
-        );
-        toast.success("Designs generated successfully!");
-        loadCredits(); // Refresh credits
-        loadRecentDesigns(); // Refresh recent designs
-      } else {
-        throw new Error("No images were generated");
-      }
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to generate designs"
-      );
+      const images: GeneratedImage[] = Array.isArray(data?.generations)
+        ? data.generations.filter((image: GeneratedImage) => typeof image?.id === "string" && typeof image?.imageUrl === "string" && image.imageUrl.length > 0)
+        : [];
+      if (!images.length) throw new Error("No redesign was returned. Please try again.");
+      setOutput(0);
+      setView("redesign");
+      setResult({ original: selectedImage.preview, images, style: DESIGN_STYLES.find((style) => style.id === selectedStyle)?.name ?? selectedStyle });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Something went wrong. Please try again.");
     } finally {
-      setIsGenerating(false);
+      busy.current = false;
+      setGenerating(false);
+      void refreshStudio();
     }
-  };
+  }
 
-  const handleFavorite = async (id: string) => {
+  async function toggleFavorite(id: string) {
     try {
-      const response = await fetch(`/api/designs/favorite`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageId: id }),
-      });
-
-      if (response.ok) {
-        setGeneratedImages((prev) =>
-          prev.map((img) =>
-            img.id === id ? { ...img, isFavorite: !img.isFavorite } : img
-          )
-        );
-      }
-    } catch (error) {
-      toast.error("Failed to update favorite");
+      const response = await fetch("/api/designs/favorite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ imageId: id }) });
+      if (!response.ok) throw new Error("Could not update saved designs.");
+      const data = await response.json().catch(() => null);
+      const toggle = (image: GeneratedImage) => image.id === id ? { ...image, isFavorite: typeof data?.isFavorite === "boolean" ? data.isFavorite : !image.isFavorite } : image;
+      setResult((previous) => previous && ({ ...previous, images: previous.images.map(toggle) }));
+      setRecent((previous) => previous.map((design) => ({ ...design, generations: design.generations.map(toggle) })));
+    } catch {
+      toast.error("Could not update saved designs.");
     }
-  };
+  }
+
+  const output = result?.images[selectedOutput];
+  const hasCredit = credits === null || credits >= DESIGN_COST;
 
   return (
     <DashboardLayout>
-      <div className="max-w-7xl mx-auto space-y-10">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6 animate-fade-in">
-          <div className="space-y-2">
-            <h1 className="text-4xl md:text-5xl font-bold bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent">
-              Welcome back, {userName}
-            </h1>
-            <p className="text-muted-foreground text-lg">
-              Transform your space with AI-powered interior design
-            </p>
+      <div className="mx-auto max-w-6xl space-y-8 pb-8 sm:space-y-10">
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">Your workspace</p>
+            <h1 className="mt-2 font-display text-4xl font-normal tracking-tight sm:text-5xl">Design studio</h1>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground sm:text-base">Start with a photo of your room. Try a new look without moving a thing.</p>
           </div>
-          {credits !== null && (
-            <div className="flex items-center gap-3 px-6 py-3 rounded-xl glass border border-primary/30 shadow-md">
-              <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center">
-                <Zap className="w-5 h-5 text-primary" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground font-medium">Credits</p>
-                <p className="text-lg font-bold text-foreground">
-                  <span className="text-primary">{credits}</span> remaining
-                </p>
-              </div>
+          {credits !== null && <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-sm font-medium"><Coins aria-hidden="true" className="size-4 text-primary" />{credits} {credits === 1 ? "credit" : "credits"}</span>}
+        </header>
+
+        <form onSubmit={generate} className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+          <section aria-labelledby="photo-heading" className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-6">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Step 01</p>
+              <h2 id="photo-heading" className="mt-1 font-display text-2xl sm:text-3xl">Your room photo</h2>
             </div>
-          )}
-        </div>
+            <UploadHero onImageSelect={changeImage} onImageRemove={changeImage} isUploading={generating} />
+          </section>
 
-        {/* Upload Section */}
-        <section className="space-y-6 animate-fade-in stagger-1">
-          <div className="space-y-3">
-            <h2 className="text-2xl font-semibold">Get Started</h2>
-            <p className="text-muted-foreground">Upload a photo of your room to begin</p>
-          </div>
-          <UploadHero
-            onImageSelect={handleImageSelect}
-            isUploading={isGenerating}
-          />
-        </section>
-
-        {/* Style Selection - Only show when image is uploaded */}
-        {selectedImage && (
-          <section className="space-y-6 animate-fade-in-up">
-            <StyleGrid
-              selectedStyle={selectedStyle}
-              onSelect={setSelectedStyle}
-            />
-
-            {/* Options */}
-            <div className="grid sm:grid-cols-2 gap-6">
-              <div className="space-y-3">
-                <Label htmlFor="room-type" className="text-base font-semibold">Room Type</Label>
-                <Select
-                  value={roomType}
-                  onValueChange={(v) => setRoomType(v as RoomType)}
-                >
-                  <SelectTrigger id="room-type" className="h-12 bg-card border-border/50 shadow-sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ROOM_TYPES.map((type) => (
-                      <SelectItem key={type.value} value={type.value}>
-                        {type.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-3">
-                <Label htmlFor="instructions" className="text-base font-semibold">
-                  Custom Instructions{" "}
-                  <span className="text-muted-foreground font-normal">(optional)</span>
-                </Label>
-                <Textarea
-                  id="instructions"
-                  placeholder="E.g., Add more plants, use warmer colors..."
-                  value={instructions}
-                  onChange={(e) => setInstructions(e.target.value)}
-                  className="min-h-[48px] bg-card border-border/50 resize-none shadow-sm"
-                />
-              </div>
+          <section aria-labelledby="settings-heading" className="min-w-0 space-y-5 rounded-2xl border border-border bg-card p-4 sm:p-6">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Step 02</p>
+              <h2 id="settings-heading" tabIndex={-1} ref={settingsHeading} className="mt-1 font-display text-2xl sm:text-3xl">Make it yours</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Pick a style, then tell RoomAI what to keep or change.</p>
             </div>
-
-            {/* Generate Button */}
-            <div className="flex flex-col items-center gap-3 pt-6">
-              <Button
-                size="lg"
-                onClick={handleGenerate}
-                disabled={!selectedStyle || isGenerating}
-                className="btn-shine bg-gradient-to-r from-primary via-primary/90 to-primary text-base px-10 h-14 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 font-semibold"
-              >
-                {isGenerating ? (
-                  <>
-                    <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                    Generating Designs...
-                  </>
-                ) : (
-                  <>
-                    <Wand2 className="w-5 h-5 mr-2" />
-                    Generate 4 Designs
-                  </>
-                )}
+            <StyleGrid selectedStyle={selectedStyle} onSelect={setStyle} disabled={generating} />
+            <div className="space-y-2">
+              <Label htmlFor="studio-room-type">Room type</Label>
+              <select id="studio-room-type" value={roomType} onChange={(event) => setRoomType(event.target.value as RoomType)} disabled={generating} className="min-h-11 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring">
+                {ROOM_TYPES.map((room) => <option key={room.value} value={room.value}>{room.label}</option>)}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="studio-instructions">Design notes <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <Textarea id="studio-instructions" maxLength={2000} disabled={generating} rows={3} placeholder="Keep the sofa. Paint the walls olive green." value={instructions} onChange={(event) => setInstructions(event.target.value)} className="min-h-24 bg-background" />
+            </div>
+            {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{error}</div>}
+            <div className="space-y-2 border-t border-border pt-4">
+              <Button type="submit" size="lg" disabled={!selectedImage || !selectedStyle || generating || !hasCredit} className="min-h-12 w-full rounded-xl">
+                {generating ? <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <WandSparkles aria-hidden="true" />}
+                {generating ? "Creating your redesign…" : error ? "Try again" : "Generate redesign"}
               </Button>
-              <p className="text-sm text-muted-foreground flex items-center gap-2">
-                <Clock className="w-4 h-4" />
-                Uses 1 credit • Results in ~30 seconds
+              <p role="status" className="text-center text-xs text-muted-foreground">
+                {generating ? "Keep this page open while we work." : !hasCredit ? "You need one credit to generate." : !selectedImage ? "Add your room photo to continue." : !selectedStyle ? "Choose a style to continue." : "Uses 1 credit"}
               </p>
             </div>
           </section>
-        )}
+        </form>
 
-        {/* Generation Progress */}
-        {isGenerating && (
-          <section className="py-16 animate-fade-in">
-            <div className="flex flex-col items-center justify-center text-center space-y-8">
-              <div className="relative">
-                <div className="w-28 h-28 rounded-2xl glass border-2 border-primary/30 flex items-center justify-center animate-pulse-glow">
-                  <Sparkles className="w-14 h-14 text-primary" />
-                </div>
-                <div className="absolute inset-0 rounded-2xl border-2 border-primary/20 animate-ping" />
+        {result && output && (
+          <section aria-labelledby="studio-result" className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-6">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Step 03</p>
+                <h2 id="studio-result" tabIndex={-1} ref={resultHeading} className="mt-1 font-display text-3xl sm:text-4xl">Your redesign</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{result.style} · Compare it with your original room.</p>
               </div>
-              <div className="space-y-3 max-w-lg">
-                <h3 className="text-2xl font-bold">
-                  Creating Your Designs
-                </h3>
-                <p className="text-muted-foreground text-base">
-                  Our AI is analyzing your room and generating 4 unique design
-                  variations. This usually takes about 30 seconds.
-                </p>
-              </div>
-              <div className="flex items-center gap-2 px-4 py-2 rounded-lg glass border border-border/50">
-                <Clock className="w-4 h-4 text-primary" />
-                <span className="text-sm font-medium">Please wait...</span>
+              <Button variant="outline" onClick={() => settingsHeading.current?.focus()} className="min-h-11">Edit design notes</Button>
+            </div>
+            <div className="flex flex-wrap gap-2 sm:hidden" role="group" aria-label="Compare room photos">
+              <Button variant={view === "original" ? "default" : "outline"} type="button" aria-pressed={view === "original"} onClick={() => setView("original")} className="min-h-11">Original</Button>
+              <Button variant={view === "redesign" ? "default" : "outline"} type="button" aria-pressed={view === "redesign"} onClick={() => setView("redesign")} className="min-h-11">Redesign</Button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <figure className={view === "original" ? "" : "hidden sm:block"}>
+                <div className="aspect-[4/3] overflow-hidden rounded-xl border border-border bg-muted"><img src={result.original} alt="Your room before the redesign" className="h-full w-full object-contain" /></div>
+                <figcaption className="mt-2 text-sm font-medium text-muted-foreground">Original room</figcaption>
+              </figure>
+              <div className={view === "redesign" ? "" : "hidden sm:block"}>
+                <GenerationCard key={output.id} id={output.id} imageUrl={output.imageUrl} isFavorite={output.isFavorite} onFavorite={toggleFavorite} />
               </div>
             </div>
+            {result.images.length > 1 && (
+              <div role="group" aria-label="Redesign variations" className="flex flex-wrap gap-2">
+                {result.images.map((image, i) => <Button key={image.id} type="button" variant={selectedOutput === i ? "secondary" : "outline"} aria-pressed={selectedOutput === i} onClick={() => { setOutput(i); setView("redesign"); }}>Variation {i + 1}</Button>)}
+              </div>
+            )}
           </section>
         )}
 
-        {/* Generated Results */}
-        {generatedImages.length > 0 && (
-          <section className="space-y-6 animate-fade-in-up">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="space-y-1">
-                <h2 className="text-3xl font-bold">
-                  Your Generated Designs
-                </h2>
-                <p className="text-muted-foreground">
-                  Click on any design to view full size or download
-                </p>
-              </div>
-              <Button variant="outline" className="glass border-border/50 shadow-sm" asChild>
-                <Link href="/gallery" className="flex items-center gap-2">
-                  View Gallery
-                  <ChevronRight className="w-4 h-4" />
-                </Link>
-              </Button>
+        <section aria-labelledby="recent-heading" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <h2 id="recent-heading" className="font-display text-3xl">Recent designs</h2>
+            <Button asChild variant="ghost" className="min-h-11"><Link href="/gallery">Open gallery <ArrowUpRight aria-hidden="true" className="size-4" /></Link></Button>
+          </div>
+          {recent.some((design) => design.generations.length) ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {recent.filter((design) => design.generations.length).slice(0, 4).map((design) => {
+                const image = design.generations[0];
+                return <GenerationCard key={image.id} id={image.id} imageUrl={image.imageUrl} isFavorite={image.isFavorite} onFavorite={toggleFavorite} />;
+              })}
             </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {generatedImages.map((image, index) => (
-                <div
-                  key={image.id}
-                  className={`animate-fade-in stagger-${index + 1}`}
-                >
-                  <GenerationCard
-                    id={image.id}
-                    imageUrl={image.imageUrl}
-                    isFavorite={image.isFavorite}
-                    onFavorite={handleFavorite}
-                  />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Recent Designs */}
-        {!isLoadingRecent && recentDesigns.length > 0 && (
-          <section className="space-y-6 pt-10 border-t border-border/50 animate-fade-in">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="space-y-1">
-                <h2 className="text-3xl font-bold">
-                  Recent Designs
-                </h2>
-                <p className="text-muted-foreground">
-                  Your previously generated designs
-                </p>
-              </div>
-              <Button variant="ghost" className="hover:bg-accent/50" asChild>
-                <Link href="/gallery" className="flex items-center gap-2">
-                  View All
-                  <ChevronRight className="w-4 h-4" />
-                </Link>
-              </Button>
-            </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {recentDesigns.slice(0, 4).map((design) => (
-                <div key={design.id} className="space-y-3">
-                  {design.generations[0] && (
-                    <GenerationCard
-                      id={design.generations[0].id}
-                      imageUrl={design.generations[0].imageUrl}
-                      isFavorite={design.generations[0].isFavorite}
-                      onFavorite={handleFavorite}
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Empty State for New Users */}
-        {!selectedImage && !isLoadingRecent && recentDesigns.length === 0 && (
-          <section className="py-16 animate-fade-in">
-            <div className="text-center max-w-lg mx-auto space-y-6">
-              <div className="w-20 h-20 mx-auto rounded-2xl glass border border-border/50 flex items-center justify-center shadow-md">
-                <ImageIcon className="w-10 h-10 text-muted-foreground" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-2xl font-bold">
-                  No designs yet
-                </h3>
-                <p className="text-muted-foreground">
-                  Upload your first room photo above to start creating stunning
-                  AI-powered interior designs.
-                </p>
-              </div>
-            </div>
-          </section>
-        )}
+          ) : <div className="flex items-center gap-3 rounded-xl border border-border p-4 text-sm text-muted-foreground"><ImageIcon aria-hidden="true" className="size-5 shrink-0 text-primary" /> Your recent redesigns will appear here.</div>}
+        </section>
       </div>
     </DashboardLayout>
   );

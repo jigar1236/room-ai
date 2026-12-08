@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { Check, Sparkles } from "lucide-react";
+import { Check } from "lucide-react";
 import { StyleType } from "@prisma/client";
 
 export interface StyleOption {
@@ -90,65 +90,32 @@ export const DESIGN_STYLES: StyleOption[] = [
 interface StyleGridProps {
   selectedStyle: StyleType | null;
   onSelect: (style: StyleType) => void;
+  disabled?: boolean;
   className?: string;
 }
 
-export function StyleGrid({ selectedStyle, onSelect, className }: StyleGridProps) {
+export function StyleGrid({ selectedStyle, onSelect, disabled, className }: StyleGridProps) {
+  const [expanded, setExpanded] = useState(false);
+  const initial = DESIGN_STYLES.slice(0, 4);
+  const selected = DESIGN_STYLES.find((style) => style.id === selectedStyle);
+  const visible = expanded ? DESIGN_STYLES : selected && !initial.includes(selected) ? [...initial, selected] : initial;
   return (
-    <div className={cn("space-y-6", className)}>
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-            <Sparkles className="w-5 h-5 text-primary" />
-          </div>
-          <h3 className="text-2xl font-bold">Choose Your Style</h3>
-        </div>
-        <p className="text-muted-foreground text-base">
-          Select the design style that best matches your vision
-        </p>
-      </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
-        {DESIGN_STYLES.map((style, index) => (
-          <button
-            key={style.id}
+    <div className={cn("space-y-3", className)}>
+      <div role="group" aria-label="Design style" id="studio-style-options" className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        {visible.map((style) => (
+          <button key={style.id} type="button" aria-pressed={selectedStyle === style.id} disabled={disabled}
             onClick={() => onSelect(style.id)}
-            className={cn(
-              "group relative rounded-xl overflow-hidden transition-all duration-300 opacity-0 animate-fade-in glass border",
-              `stagger-${Math.min(index + 1, 6)}`,
-              selectedStyle === style.id
-                ? "ring-2 ring-primary ring-offset-2 ring-offset-background border-primary/50 shadow-lg scale-105"
-                : "border-border/50 hover:border-primary/30 hover:shadow-md"
-            )}
-          >
-            <div className="aspect-[4/3] overflow-hidden">
-              <img
-                src={style.thumbnail}
-                alt={style.name}
-                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-              />
-            </div>
-            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
-            <div className="absolute bottom-0 left-0 right-0 p-3">
-              <p className="text-sm font-semibold text-white">{style.name}</p>
-              <p className="text-xs text-white/80 line-clamp-1">{style.description}</p>
-            </div>
-            {selectedStyle === style.id && (
-              <div className="absolute top-3 right-3 w-7 h-7 bg-primary rounded-lg flex items-center justify-center shadow-lg animate-scale-in border-2 border-white/20">
-                <Check className="w-4 h-4 text-primary-foreground" />
-              </div>
-            )}
-            <div
-              className={cn(
-                "absolute inset-0 transition-opacity duration-300",
-                selectedStyle === style.id
-                  ? "bg-primary/15"
-                  : "bg-transparent group-hover:bg-white/5"
-              )}
-            />
+            className={cn("relative overflow-hidden rounded-xl border bg-card text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60", selectedStyle === style.id ? "border-primary ring-1 ring-primary" : "border-border hover:border-primary/60")}>
+            <img src={style.thumbnail} alt="" loading="lazy" className="aspect-[5/3] w-full object-cover" />
+            <span className="block min-h-11 px-2.5 py-2.5 text-xs font-semibold leading-tight sm:text-sm">{style.name}</span>
+            {selectedStyle === style.id && <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground"><Check aria-hidden="true" className="size-3.5" /></span>}
           </button>
         ))}
       </div>
+      <button type="button" disabled={disabled} aria-expanded={expanded} aria-controls="studio-style-options" onClick={() => setExpanded(!expanded)}
+        className="min-h-11 text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60">
+        {expanded ? "Show fewer styles" : "Browse all styles"}
+      </button>
     </div>
   );
 }
-
