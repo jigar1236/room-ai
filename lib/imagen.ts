@@ -1,5 +1,6 @@
 import type { RoomType, StyleType } from "@prisma/client";
 import { logger } from "./logger";
+import { decodeReviewableImage, RoomEditWarning, RoomReviewUnavailable, verifyRoomEditResult } from "./room-review";
 import { generateWithAIGateway, isAIGatewayConfigured } from "./providers/ai-gateway";
 import { generateWithGeminiImage } from "./providers/gemini-image";
 
@@ -31,16 +32,17 @@ export async function generateDesignImages(input: GenerationInput): Promise<Gene
     const results = isAIGatewayConfigured()
       ? await generateWithAIGateway(input, numVariations)
       : await generateWithGeminiImage(input, numVariations);
-    const sourceBase64 = input.sourceImage.bytes.toString("base64");
-    const usable = results.filter(({ url }) =>
-      typeof url === "string" && url !== input.originalImageUrl &&
-      (url.startsWith("https://") ||
-        (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(url) &&
-          url.slice(url.indexOf(",") + 1) !== sourceBase64))
-    );
-    if (!usable.length) throw new Error("Image provider returned no usable redesign");
-    return usable;
+    const approved: GeneratedImageResult[] = [];
+    for (const result of results) {
+      const photo = decodeReviewableImage(result?.url);
+      if (!photo || photo.bytes.equals(input.sourceImage.bytes)) continue;
+      await verifyRoomEditResult(input, photo);
+      approved.push(result);
+    }
+    if (!approved.length) throw new RoomEditWarning("UNVERIFIED_RESULT");
+    return approved;
   } catch (error) {
+    if (error instanceof RoomEditWarning || error instanceof RoomReviewUnavailable) throw error;
     logger.error("Room image generation failed", error);
     throw new ImageGenerationError();
   }
@@ -53,7 +55,7 @@ export function getConfiguredProviders(): string[] {
 }
 
 export function isImageGenerationConfigured(): boolean {
-  return getConfiguredProviders().length > 0;
+  return Boolean(process.env.GEMINI_API_KEY) && getConfiguredProviders().length > 0;
 }
 
 export function getConfigStatus(): Record<string, boolean> {

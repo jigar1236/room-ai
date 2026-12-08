@@ -60,7 +60,7 @@ export async function generateWithAIGateway(
 
       const response = await fetch(AI_GATEWAY_ENDPOINT, {
         method: "POST",
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(34_000),
         headers: {
           "Authorization": `Bearer ${AI_GATEWAY_API_KEY}`,
           "Content-Type": "application/json",

@@ -30,3 +30,11 @@ Both active providers share the same reference lock, edit scope, editable style 
 | Home office | Custom style, no notes. | Restrained changes; no forced preset or text overlays |
 
 Use non-sensitive photos. Score room identity, adherence to requested changes, and unintended edits separately. Record provider/model, prompt version, and examples before making production quality claims.
+
+## Validation before and after generation
+
+The app checks uploads and request scope before charging credits. It only saves a generated image if a separate visual check accepts the image against the reference photo and the customer's requested edit. A negative or uncertain review is a warning, not a successful redesign; provider timeouts or invalid reviewer output show a safe error. After a debit, the existing failure handler restores credits when the ledger is available. Provider text is not a redesign and is never shown as one.
+
+- Set GEMINI_API_KEY for the review path even if the image editor is a custom gateway. ROOMAI_REVIEW_MODEL defaults to gemini-2.5-flash; overrides must support image input, structured JSON and the configured thinking controls. The verifier sees the original, the edited photo and the edit instructions. Disclose this processing and confirm your privacy policy before release.
+- The gateway must return base64 image data so the server can inspect it. A provider-only URL, invalid image payload, or unchanged echo is not shown to the user.
+- The built-in checks are conservative and can reject a plausible edit; they cannot guarantee visual correctness. On staging, measure false accepts and false rejections with the checklist above. In particular, run unclear, off-topic, contradictory, non-room and keep-everything-else requests.

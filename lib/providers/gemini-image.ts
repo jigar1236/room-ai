@@ -25,7 +25,7 @@ export async function generateWithGeminiImage(
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(34_000),
       body: JSON.stringify(request),
     });
     if (!response.ok) throw new Error("Gemini image request failed with status " + response.status);

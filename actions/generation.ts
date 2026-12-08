@@ -3,6 +3,7 @@
 import { requireUserId } from "@/lib/auth";
 import { deductCredits, getCreditsRequired, refundCredits } from "@/lib/credits";
 import { logger } from "@/lib/logger";
+import { screenRoomEditRequest } from "@/lib/room-review";
 import { prisma } from "@/lib/prisma";
 import { uploadRoomImage, uploadGeneratedImage, deleteBlob } from "@/lib/blob";
 import { generateDesignImages } from "@/lib/imagen";
@@ -21,6 +22,13 @@ export async function createDesign(data: {
   instructions?: string;
 }) {
   const userId = await requireUserId();
+
+  await screenRoomEditRequest({
+    sourceImage: { bytes: data.imageBuffer, mimeType: data.imageMimeType },
+    style: data.style,
+    roomType: data.roomType,
+    instructions: data.instructions,
+  });
 
   // Check and deduct credits
   const creditsRequired = getCreditsRequired(false, 4);
@@ -43,6 +51,17 @@ export async function createDesign(data: {
   let design;
 
   try {
+    // Check the proposed edit before uploading or saving any photos.
+    const generatedImages = await generateDesignImages({
+      // Active providers use the original bytes rather than an uploaded URL.
+      originalImageUrl: "",
+      sourceImage: { bytes: data.imageBuffer, mimeType: data.imageMimeType },
+      style: data.style,
+      roomType: data.roomType,
+      instructions: data.instructions,
+      numVariations: 1,
+    });
+
     // Upload original image
     const uploadResult = await uploadRoomImage(
       data.imageBuffer,
@@ -63,16 +82,6 @@ export async function createDesign(data: {
         status: GenerationStatus.PROCESSING,
         creditsUsed: creditsRequired,
       },
-    });
-
-    // Generate AI images (4 variations as per credits)
-    const generatedImages = await generateDesignImages({
-      originalImageUrl: uploadResult.url,
-      sourceImage: { bytes: data.imageBuffer, mimeType: data.imageMimeType },
-      style: data.style,
-      roomType: data.roomType,
-      instructions: data.instructions,
-      numVariations: 1,
     });
 
     // Validate generated images

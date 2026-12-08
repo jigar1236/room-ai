@@ -4,6 +4,7 @@ import { StyleType, RoomType } from "@prisma/client";
 import { logger } from "@/lib/logger";
 import { auth } from "@/lib/auth-config";
 import { ImageGenerationError, isImageGenerationConfigured } from "@/lib/imagen";
+import { RoomEditWarning, RoomReviewUnavailable } from "@/lib/room-review";
 
 export const runtime = "nodejs";
 export const maxDuration = 60; // Allow up to 60 seconds for generation
@@ -47,10 +48,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate file size (10MB max)
-    if (image.size > 10 * 1024 * 1024) {
+    // Validate file size (4 MB max)
+    if (image.size > 4 * 1024 * 1024) {
       return NextResponse.json(
-        { error: "Image too large. Maximum size is 10MB." },
+        { error: "Image too large. Maximum size is 4 MB." },
         { status: 400 }
       );
     }
@@ -81,7 +82,10 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(result);
   } catch (error) {
-    if (error instanceof ImageGenerationError) {
+    if (error instanceof RoomEditWarning) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });
+    }
+    if (error instanceof ImageGenerationError || error instanceof RoomReviewUnavailable) {
       return NextResponse.json({ error: error.message }, { status: 503 });
     }
     logger.error("Generation API error", error);
