@@ -22,8 +22,8 @@ export async function createDesign(data: {
 }) {
   const userId = await requireUserId();
 
-  // Check and deduct credits
-  const creditsRequired = getCreditsRequired(false, 4);
+  const numVariations = 1;
+  const creditsRequired = getCreditsRequired(false, numVariations);
   const creditResult = await deductCredits(
     userId,
     creditsRequired,
@@ -65,13 +65,13 @@ export async function createDesign(data: {
       },
     });
 
-    // Generate AI images (4 variations as per credits)
+    // Generate the same number of variations that were charged
     const generatedImages = await generateDesignImages({
       originalImageUrl: uploadResult.url,
       style: data.style,
       roomType: data.roomType,
       instructions: data.instructions,
-      numVariations: 1,
+      numVariations,
     });
 
     // Validate generated images

@@ -1,6 +1,6 @@
 import { prisma } from "./prisma";
 import { logger } from "./logger";
-import { CreditTransactionType } from "@prisma/client";
+import { CreditTransactionType, Prisma } from "@prisma/client";
 
 const FREE_MONTHLY_CREDITS = 5;
 const CREDITS_PER_REDESIGN = 1;
@@ -35,53 +35,38 @@ export async function deductCredits(
   description: string,
   relatedId?: string
 ): Promise<{ success: boolean; newBalance: number; transactionId?: string; error?: string }> {
-  try {
-    // Use transaction to ensure ACID safety
-    const result = await prisma.$transaction(async (tx) => {
-      // Get current balance
-      const transactions = await tx.creditTransaction.findMany({
-        where: { userId },
-        select: { amount: true },
-      });
-      const currentBalance = transactions.reduce((sum, t) => sum + t.amount, 0);
-
-      // Check if user has enough credits
-      if (currentBalance < amount) {
-        throw new Error("Insufficient credits");
-      }
-
-      // Create deduction transaction
-      const transaction = await tx.creditTransaction.create({
-        data: {
-          userId,
-          type: CreditTransactionType.SPENT,
-          amount: -amount, // Negative amount for deduction
-          description,
-          relatedId,
-        },
-      });
-
-      const newBalance = currentBalance - amount;
-
-      logger.info("Credits deducted", {
-        userId,
-        amount,
-        newBalance,
-        transactionId: transaction.id,
-      });
-
-      return { success: true, newBalance, transactionId: transaction.id };
-    });
-
-    return result;
-  } catch (error) {
-    logger.error("Failed to deduct credits", error, { userId, amount });
-    return {
-      success: false,
-      newBalance: await getUserCredits(userId),
-      error: error instanceof Error ? error.message : "Failed to deduct credits",
-    };
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    return { success: false, newBalance: await getUserCredits(userId), error: "Invalid credit amount" };
   }
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const { _sum } = await tx.creditTransaction.aggregate({
+          where: { userId },
+          _sum: { amount: true },
+        });
+        const balance = _sum.amount ?? 0;
+        if (balance < amount) {
+          return { success: false, newBalance: balance, error: "Insufficient credits" };
+        }
+        const transaction = await tx.creditTransaction.create({
+          data: { userId, type: CreditTransactionType.SPENT, amount: -amount, description, relatedId },
+        });
+        return { success: true, newBalance: balance - amount, transactionId: transaction.id };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+      if (result.success) logger.info("Credits deducted", { userId, amount, ...result });
+      return result;
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034" && attempt < 2) {
+        continue;
+      }
+      logger.error("Failed to deduct credits", error, { userId, amount });
+      throw new Error("Could not update your credits. Please try again.");
+    }
+  }
+  throw new Error("Could not update your credits. Please try again.");
 }
 
 /**
