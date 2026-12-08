@@ -1,10 +1,8 @@
 import Razorpay from "razorpay";
-import crypto from "crypto";
 import { logger } from "./logger";
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID;
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
-const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET;
 
 // Lazy initialization to avoid errors during build
 let razorpayInstance: Razorpay | null = null;
@@ -20,45 +18,6 @@ function getRazorpay(): Razorpay {
     });
   }
   return razorpayInstance;
-}
-
-/**
- * Verify Razorpay webhook signature using SHA256 HMAC
- */
-export function verifyWebhookSignature(
-  payload: string,
-  signature: string
-): boolean {
-  if (!RAZORPAY_WEBHOOK_SECRET) {
-    logger.warn(
-      "RAZORPAY_WEBHOOK_SECRET not set, skipping webhook verification"
-    );
-    return true; // In development, allow if secret not set
-  }
-
-  try {
-    const expectedSignature = crypto
-      .createHmac("sha256", RAZORPAY_WEBHOOK_SECRET)
-      .update(payload)
-      .digest("hex");
-
-    const isValid = crypto.timingSafeEqual(
-      Buffer.from(signature),
-      Buffer.from(expectedSignature)
-    );
-
-    if (!isValid) {
-      logger.error("Invalid Razorpay webhook signature", {
-        received: signature.substring(0, 10) + "...",
-        expected: expectedSignature.substring(0, 10) + "...",
-      });
-    }
-
-    return isValid;
-  } catch (error) {
-    logger.error("Error verifying webhook signature", error);
-    return false;
-  }
 }
 
 /**
