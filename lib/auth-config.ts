@@ -3,9 +3,9 @@ import { awardMonthlyCredits } from "@/lib/credits";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import { CreditTransactionType, User } from "@prisma/client";
+import { CreditTransactionType, type User } from "@prisma/client";
 import { compareSync } from "bcryptjs";
-import NextAuth, { NextAuthConfig } from "next-auth";
+import NextAuth, { type NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 
@@ -19,30 +19,28 @@ const authConfig = {
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
+        const { email, password } = credentials ?? {};
+        if (typeof email !== "string" || !email || typeof password !== "string" || !password) {
           return null;
         }
 
-        const user = await prisma.user.findFirst({
-          where: {
-            email: credentials.email as string,
+        const user = await prisma.user.findUnique({
+          where: { email },
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            image: true,
+            password: true,
+            emailVerified: true,
           },
         });
 
-        if (!user || !user?.password) {
+        if (!user?.password || !user.emailVerified || !compareSync(password, user.password)) {
           return null;
         }
 
-        const isPasswordValid = compareSync(
-          credentials.password as string,
-          user?.password
-        );
-
-        if (!isPasswordValid) {
-          return null;
-        }
-
-        return user;
+        return { id: user.id, email: user.email, name: user.name, image: user.image };
       },
     }),
     Google({
