@@ -9,10 +9,6 @@ import {
   Wand2,
   ArrowRight,
   Check,
-  Star,
-  Zap,
-  Shield,
-  Clock,
 } from "lucide-react";
 
 const features = [
@@ -36,40 +32,9 @@ const features = [
   },
   {
     icon: Sparkles,
-    title: "Instant Results",
+    title: "Preview the Result",
     description:
-      "Get photorealistic renderings of your redesigned room in seconds, not days.",
-  },
-];
-
-const stats = [
-  { value: "500K+", label: "Rooms Transformed" },
-  { value: "12+", label: "Design Styles" },
-  { value: "98%", label: "Satisfaction Rate" },
-  { value: "<30s", label: "Average Generation" },
-];
-
-const testimonials = [
-  {
-    quote:
-      "RoomAI completely changed how I approach interior design. I can show clients exactly what their space could look like before making any purchases.",
-    author: "Sarah Chen",
-    role: "Interior Designer",
-    avatar: "/professional-woman-portrait.png",
-  },
-  {
-    quote:
-      "I was skeptical at first, but the AI understood exactly what I wanted. Saved me thousands on hiring a designer for my apartment renovation.",
-    author: "Michael Torres",
-    role: "Homeowner",
-    avatar: "/professional-man-portrait.png",
-  },
-  {
-    quote:
-      "The before/after comparisons are incredible. Our real estate listings with RoomAI staging sell 40% faster on average.",
-    author: "Jessica Park",
-    role: "Real Estate Agent",
-    avatar: "/woman-realtor-portrait.jpg",
+      "Preview your redesigned room before making changes in real life.",
   },
 ];
 
@@ -96,8 +61,7 @@ export default function HomePage() {
               </span>
             </h1>
             <p className="mt-6 text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto text-pretty animate-fade-in stagger-1">
-              Upload a photo of any room and watch as our AI transforms it into
-              your dream space. Explore endless design possibilities in seconds.
+              Upload a room photo, choose a style, and preview an AI-generated redesign.
             </p>
             <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4 animate-fade-in stagger-2">
               <Button
@@ -106,7 +70,7 @@ export default function HomePage() {
                 className="btn-shine bg-gradient-to-r from-primary to-emerald-600 text-base"
               >
                 <Link href="/auth/signup">
-                  Start Free Trial
+                  Create an account
                   <ArrowRight className="w-4 h-4 ml-2" />
                 </Link>
               </Button>
@@ -120,7 +84,7 @@ export default function HomePage() {
               </Button>
             </div>
             <p className="mt-4 text-sm text-muted-foreground animate-fade-in stagger-3">
-              No credit card required • 5 free generations
+              No credit card required to create an account.
             </p>
           </div>
 
@@ -132,52 +96,6 @@ export default function HomePage() {
                 className="w-full h-full object-cover"
               />
             </div>
-            <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 bg-card/90 backdrop-blur-sm px-4 py-2 rounded-full shadow-lg border border-border">
-              <div className="flex -space-x-2">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <div
-                    key={i}
-                    className="w-8 h-8 rounded-full bg-muted border-2 border-background overflow-hidden"
-                  >
-                    <img
-                      src="/avatar-person.png"
-                      alt=""
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                ))}
-              </div>
-              <div className="flex items-center gap-1">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <Star
-                    key={i}
-                    className="w-4 h-4 fill-yellow-400 text-yellow-400"
-                  />
-                ))}
-              </div>
-              <span className="text-sm font-medium">4.9/5 from 2,000+ reviews</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Stats Section */}
-      <section className="py-16 border-y border-border bg-muted/30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-            {stats.map((stat, index) => (
-              <div
-                key={stat.label}
-                className={`animate-fade-in stagger-${index + 1}`}
-              >
-                <div className="text-3xl md:text-4xl font-display font-bold text-transparent bg-clip-text bg-gradient-to-r from-primary to-emerald-400">
-                  {stat.value}
-                </div>
-                <div className="mt-1 text-sm text-muted-foreground">
-                  {stat.label}
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       </section>
@@ -233,7 +151,7 @@ export default function HomePage() {
               <ul className="mt-8 space-y-4">
                 {[
                   "Photorealistic AI-generated images",
-                  "Preserve your room's architecture",
+                  "Use your room photo as the reference",
                   "12+ curated design styles",
                   "Download in PNG or JPG format",
                 ].map((item) => (
@@ -262,97 +180,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Testimonials */}
-      <section className="py-24 relative">
-        <div className="absolute inset-0 texture-overlay" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-display font-bold text-foreground">
-              Loved by designers and homeowners
-            </h2>
-            <p className="mt-4 text-lg text-muted-foreground">
-              See what our users are saying about RoomAI
-            </p>
-          </div>
-          <div className="grid md:grid-cols-3 gap-6">
-            {testimonials.map((testimonial, index) => (
-              <div
-                key={testimonial.author}
-                className={`p-6 rounded-2xl glass glass-hover gradient-border animate-fade-in stagger-${index + 1}`}
-              >
-                <div className="flex items-center gap-1 mb-4">
-                  {[1, 2, 3, 4, 5].map((i) => (
-                    <Star
-                      key={i}
-                      className="w-4 h-4 fill-yellow-400 text-yellow-400"
-                    />
-                  ))}
-                </div>
-                <p className="text-foreground mb-6">{testimonial.quote}</p>
-                <div className="flex items-center gap-3">
-                  <img
-                    src={testimonial.avatar}
-                    alt={testimonial.author}
-                    className="w-12 h-12 rounded-full object-cover"
-                  />
-                  <div>
-                    <p className="font-semibold text-foreground">
-                      {testimonial.author}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {testimonial.role}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Features Grid */}
-      <section className="py-24 bg-muted/30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid md:grid-cols-3 gap-6">
-            {[
-              {
-                icon: Zap,
-                title: "Lightning Fast",
-                description:
-                  "Get your redesigned room in under 30 seconds with our optimized AI pipeline.",
-              },
-              {
-                icon: Shield,
-                title: "Privacy First",
-                description:
-                  "Your photos are encrypted and automatically deleted after processing.",
-              },
-              {
-                icon: Clock,
-                title: "Always Available",
-                description:
-                  "Design your space anytime, anywhere. Our AI never sleeps.",
-              },
-            ].map((item, index) => (
-              <div
-                key={item.title}
-                className={`text-center p-6 rounded-2xl glass glass-hover gradient-border animate-fade-in stagger-${index + 1}`}
-              >
-                <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
-                  <item.icon className="w-6 h-6 text-primary" />
-                </div>
-                <h3 className="text-lg font-semibold text-foreground mb-2">
-                  {item.title}
-                </h3>
-                <p className="text-sm text-muted-foreground">
-                  {item.description}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* CTA Section */}
       <section className="py-24 bg-gradient-to-br from-primary/20 via-primary/10 to-emerald-600/20 relative">
         <div className="absolute inset-0 texture-overlay" />
@@ -361,13 +188,12 @@ export default function HomePage() {
             Ready to transform your space?
           </h2>
           <p className="mt-4 text-lg text-muted-foreground">
-            Join thousands of homeowners and designers using RoomAI to visualize
-            their dream spaces.
+            Try a new style on a photo of your own room.
           </p>
           <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
             <Button size="lg" asChild className="btn-shine text-base">
               <Link href="/auth/signup">
-                Start Free Trial
+                Create an account
                 <ArrowRight className="w-4 h-4 ml-2" />
               </Link>
             </Button>
