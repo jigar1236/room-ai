@@ -68,6 +68,7 @@ export async function createDesign(data: {
     // Generate AI images (4 variations as per credits)
     const generatedImages = await generateDesignImages({
       originalImageUrl: uploadResult.url,
+      sourceImage: { bytes: data.imageBuffer, mimeType: data.imageMimeType },
       style: data.style,
       roomType: data.roomType,
       instructions: data.instructions,
@@ -98,12 +99,14 @@ export async function createDesign(data: {
             const base64Data = imageData.url.split(",")[1];
             if (base64Data) {
               const buffer = Buffer.from(base64Data, "base64");
-              const uploaded = await uploadGeneratedImage(
-                buffer,
-                `generated/${design!.id}/${Date.now()}-${index}.png`,
-                "image/png"
-              );
-              imageUrl = uploaded.url;
+              const mimeType = imageData.url.slice(5, imageData.url.indexOf(";"));
+            const extension = mimeType.split("/")[1];
+            const uploaded = await uploadGeneratedImage(
+              buffer,
+              "generated/" + design!.id + "/" + Date.now() + "-" + index + "." + extension,
+              mimeType
+            );
+            imageUrl = uploaded.url;
               imageKey = uploaded.key;
               
               // Store uploaded image info even if DB save fails

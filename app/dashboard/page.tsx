@@ -144,8 +144,8 @@ export default function DashboardPage() {
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || "Generation failed");
+        const error = await response.json().catch(() => null);
+        throw new Error(error?.error || "Generation failed");
       }
 
       const data = await response.json();
