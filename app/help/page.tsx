@@ -32,7 +32,7 @@ const faqs = [
   {
     question: "How do I generate my first design?",
     answer:
-      "Simply go to the Dashboard, upload a photo of your room, select a design style, and click Generate. Our AI will create 4 unique design variations for you in about 30 seconds.",
+      "Simply go to the Dashboard, upload a photo of your room, select a design style, and click Generate. Our AI will generate one design variation for you.",
   },
   {
     question: "What image formats are supported?",
@@ -42,7 +42,7 @@ const faqs = [
   {
     question: "How many credits does each generation cost?",
     answer:
-      "Each design generation uses 1 credit and produces 4 design variations. Free users get 5 credits per month, while Pro users get 100 credits.",
+      "Each design generation uses 1 credit and produces one design variation. Free users get 5 credits per month, while Pro users get 100 credits.",
   },
   {
     question: "Can I download my generated designs?",
