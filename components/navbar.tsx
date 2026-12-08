@@ -1,109 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { useState } from "react";
+import { ArrowUpRight, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Menu, X, Sparkles } from "lucide-react";
+import { RoomBrand } from "@/components/room-brand";
 
-const navLinks = [
-  { href: "/", label: "Home" },
+const links = [
+  { href: "/#how-it-works", label: "How it works" },
   { href: "/pricing", label: "Pricing" },
-  { href: "/about", label: "About" },
-  { href: "/contact", label: "Contact" },
+  { href: "/help", label: "Help" },
 ];
 
 export function Navbar() {
-  const { data: session } = useSession();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const pathname = usePathname();
+  const { status } = useSession();
+  const signedIn = status === "authenticated";
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-xl border-b border-border/50">
-      <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="w-9 h-9 bg-gradient-to-br from-primary to-emerald-600 rounded-xl flex items-center justify-center shadow-lg">
-              <Sparkles className="w-5 h-5 text-white" />
-            </div>
-            <span className="font-display font-semibold text-xl text-foreground">
-              RoomAI
-            </span>
-          </Link>
-
-          <div className="hidden md:flex items-center gap-8">
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="text-muted-foreground hover:text-foreground transition-colors text-sm font-medium"
-              >
-                {link.label}
-              </Link>
-            ))}
+    <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
+      <nav aria-label="Main navigation" className="mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12">
+        <div className="flex min-h-16 items-center justify-between gap-3 sm:min-h-20">
+          <RoomBrand onClick={close} />
+          <div className="hidden items-center gap-7 md:flex">
+            {links.map(({href,label}) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className="rounded-sm text-sm font-medium text-muted-foreground hover:text-primary">{label}</Link>)}
           </div>
-
-          <div className="hidden md:flex items-center gap-3">
-            {session ? (
-              <Button asChild className="btn-shine">
-                <Link href="/dashboard">Dashboard</Link>
-              </Button>
-            ) : (
-              <>
-                <Button variant="ghost" asChild>
-                  <Link href="/auth/signin">Sign In</Link>
-                </Button>
-                <Button asChild className="btn-shine">
-                  <Link href="/auth/signup">Start Free</Link>
-                </Button>
-              </>
-            )}
+          <div className="flex items-center gap-2">
+            {!signedIn && <Link href="/auth/signin" className="hidden rounded-sm px-3 py-2 text-sm font-medium hover:text-primary sm:inline-flex">Sign in</Link>}
+            <Button asChild className="h-11 whitespace-nowrap rounded-full px-4 text-xs sm:px-5 sm:text-sm">
+              <Link onClick={close} href={signedIn ? "/dashboard" : "/auth/signup"}>{signedIn ? "Open studio" : "Get started"}<ArrowUpRight aria-hidden="true" className="hidden size-3.5 sm:block" /></Link>
+            </Button>
+            <button type="button" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="mobile-site-menu" onClick={() => setOpen(!open)} className="grid size-11 place-items-center rounded-full border bg-card md:hidden">
+              {open ? <X aria-hidden="true" className="size-5" /> : <Menu aria-hidden="true" className="size-5" />}
+            </button>
           </div>
-
-          <button
-            className="md:hidden p-2 text-foreground"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            aria-label="Toggle menu"
-          >
-            {mobileMenuOpen ? (
-              <X className="w-6 h-6" />
-            ) : (
-              <Menu className="w-6 h-6" />
-            )}
-          </button>
         </div>
-
-        {mobileMenuOpen && (
-          <div className="md:hidden py-4 border-t border-border/50 animate-fade-in">
-            <div className="flex flex-col gap-4">
-              {navLinks.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className="text-muted-foreground hover:text-foreground transition-colors px-2 py-1"
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  {link.label}
-                </Link>
-              ))}
-              <div className="flex flex-col gap-2 pt-4 border-t border-border/50">
-                {session ? (
-                  <Button asChild>
-                    <Link href="/dashboard">Dashboard</Link>
-                  </Button>
-                ) : (
-                  <>
-                    <Button variant="ghost" asChild className="justify-start">
-                      <Link href="/auth/signin">Sign In</Link>
-                    </Button>
-                    <Button asChild>
-                      <Link href="/auth/signup">Start Free</Link>
-                    </Button>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
+        <div id="mobile-site-menu" hidden={!open} className="border-t py-2 md:hidden" onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
+          {links.map(({href,label}) => <Link onClick={close} key={href} href={href} aria-current={pathname === href ? "page" : undefined} className="flex min-h-11 items-center rounded-lg px-3 text-sm hover:bg-accent">{label}</Link>)}
+          {!signedIn && <Link onClick={close} href="/auth/signin" className="flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold hover:bg-accent">Sign in</Link>}
+        </div>
       </nav>
     </header>
   );

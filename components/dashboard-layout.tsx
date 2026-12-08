@@ -1,18 +1,13 @@
-"use client";
-
-import type React from "react";
+import type { ReactNode } from "react";
 import { Sidebar } from "@/components/sidebar";
 
-interface DashboardLayoutProps {
-  children: React.ReactNode;
-}
-
-export function DashboardLayout({ children }: DashboardLayoutProps) {
+export function DashboardLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-background texture-overlay">
+    <div className="min-h-dvh bg-background">
+      <a href="#studio-content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-card focus:p-3">Skip to content</a>
       <Sidebar />
-      <main className="lg:pl-72">
-        <div className="p-6 md:p-8 lg:p-10">{children}</div>
+      <main id="studio-content" className="min-w-0 lg:pl-60">
+        <div className="mx-auto max-w-7xl px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 sm:px-8 sm:pt-8 lg:px-10 lg:pb-12">{children}</div>
       </main>
     </div>
   );

@@ -1,454 +1,216 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useSession } from "next-auth/react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { signOut, useSession } from "next-auth/react";
+import { ArrowUpRight, Bell, CircleHelp, CreditCard, LoaderCircle, LockKeyhole, LogOut, UserRound } from "lucide-react";
 import { DashboardLayout } from "@/components/dashboard-layout";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { pricingPlans } from "@/lib/mock-data";
-import {
-  User,
-  CreditCard,
-  Bell,
-  Shield,
-  Zap,
-  Check,
-  Upload,
-  Trash2,
-  Loader2,
-} from "lucide-react";
-import { toast } from "sonner";
+
+const tabs = [
+  { value: "profile", label: "Profile", icon: UserRound },
+  { value: "billing", label: "Billing", icon: CreditCard },
+  { value: "security", label: "Security", icon: LockKeyhole },
+  { value: "notifications", label: "Notifications", icon: Bell },
+];
 
 export default function SettingsPage() {
-  const { data: session, update } = useSession();
-  const [profile, setProfile] = useState({
-    name: "",
-    email: "",
-  });
-  const [credits, setCredits] = useState<number | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const { data: session, status, update } = useSession();
+  const [draftName, setDraftName] = useState<string | null>(null);
+  const [savedName, setSavedName] = useState<string | null>(null);
+  const [nameFeedback, setNameFeedback] = useState<{ kind: "error" | "success"; message: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [signOutState, setSignOutState] = useState<"ready" | "busy" | "error">("ready");
+  const [balance, setBalance] = useState<{ kind: "loading" | "error" } | { kind: "ready"; value: number }>({ kind: "loading" });
+  const sessionName = session?.user?.name ?? "";
+  const displayName = savedName ?? sessionName;
+  const name = draftName ?? displayName;
+  const email = session?.user?.email ?? "";
+  const initials = (displayName || email || "RoomAI").trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
 
-  const [notifications, setNotifications] = useState({
-    emailUpdates: true,
-    projectComplete: true,
-    marketing: false,
-    weeklyDigest: true,
-  });
+  const loadCredits = useCallback(async (signal?: AbortSignal) => {
+    setBalance({ kind: "loading" });
+    try {
+      const response = await fetch("/api/user/credits", { signal });
+      const result = await response.json() as { credits?: unknown; error?: unknown };
+      if (!response.ok || result.error || typeof result.credits !== "number") throw new Error("Credit estimate unavailable");
+      setBalance({ kind: "ready", value: result.credits });
+    } catch {
+      if (!signal?.aborted) setBalance({ kind: "error" });
+    }
+  }, []);
 
   useEffect(() => {
-    if (session?.user) {
-      setProfile({
-        name: session.user.name || "",
-        email: session.user.email || "",
-      });
-    }
-    loadCredits();
-  }, [session]);
+    if (status !== "authenticated") return;
+    const controller = new AbortController();
+    void loadCredits(controller.signal);
+    return () => controller.abort();
+  }, [loadCredits, status]);
 
-  const loadCredits = async () => {
-    try {
-      const response = await fetch("/api/user/credits");
-      if (response.ok) {
-        const data = await response.json();
-        setCredits(data.credits);
-      }
-    } catch (error) {
-      // Silent fail
-    } finally {
-      setIsLoading(false);
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setNameFeedback({ kind: "error", message: "Enter the name you want to use in RoomAI." });
+      return;
     }
-  };
-
-  const handleSaveProfile = async () => {
+    setNameFeedback(null);
     setIsSaving(true);
     try {
       const response = await fetch("/api/user/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: profile.name }),
+        body: JSON.stringify({ name: trimmed }),
       });
-
-      if (response.ok) {
-        await update({ name: profile.name });
-        toast.success("Profile updated successfully");
-      } else {
-        throw new Error("Failed to update profile");
-      }
-    } catch (error) {
-      toast.error("Failed to update profile");
+      if (!response.ok) throw new Error("Profile update failed");
+      const result = await response.json() as { name?: unknown };
+      const confirmed = typeof result.name === "string" ? result.name : trimmed;
+      setSavedName(confirmed);
+      setDraftName(null);
+      setNameFeedback({ kind: "success", message: "Your name was saved." });
+      void update({ name: confirmed }).catch(() => {});
+    } catch {
+      setNameFeedback({ kind: "error", message: "Your name couldn’t be saved. Try again." });
     } finally {
       setIsSaving(false);
     }
-  };
+  }
 
-  const handleUploadAvatar = () => {
-    toast.info("Avatar upload coming soon");
-  };
-
-  const handleDeleteAccount = async () => {
-    if (
-      !confirm(
-        "Are you sure you want to delete your account? This action cannot be undone."
-      )
-    ) {
-      return;
+  async function leaveAccount() {
+    setSignOutState("busy");
+    try {
+      await signOut({ callbackUrl: "/auth/signin" });
+    } catch {
+      setSignOutState("error");
     }
-    toast.info("Account deletion coming soon");
-  };
-
-  const handleUpgradePlan = (plan: string) => {
-    toast.info(`Upgrade to ${plan} coming soon`);
-  };
-
-  const handleManageBilling = () => {
-    toast.info("Billing management coming soon");
-  };
-
-  const userName = session?.user?.name || "User";
-  const userEmail = session?.user?.email || "";
-  const userImage = session?.user?.image;
-  const userInitials = userName
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
-
-  const currentPlan =
-    pricingPlans.find((p) => p.name.toLowerCase() === "free") || pricingPlans[0];
-  const totalCredits = 100;
-  const usedCredits = credits !== null ? totalCredits - credits : 0;
+  }
 
   return (
     <DashboardLayout>
-      <div className="max-w-4xl mx-auto space-y-8">
-        <div className="animate-fade-in">
-          <h1 className="text-3xl md:text-4xl font-display font-bold">
-            Settings
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            Manage your account settings and preferences
-          </p>
-        </div>
+      <div className="mx-auto max-w-5xl space-y-6 sm:space-y-8">
+        <header className="border-b border-border pb-6 sm:pb-8">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">Your workspace</p>
+          <h1 className="font-display text-4xl leading-none tracking-tight sm:text-5xl">Account settings</h1>
+          <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">Manage your profile and see what’s available on your account.</p>
+        </header>
 
-        <Tabs defaultValue="profile" className="space-y-6 animate-fade-in">
-          <TabsList className="bg-card border border-border">
-            <TabsTrigger value="profile" className="gap-2">
-              <User className="w-4 h-4" />
-              Profile
-            </TabsTrigger>
-            <TabsTrigger value="billing" className="gap-2">
-              <CreditCard className="w-4 h-4" />
-              Billing
-            </TabsTrigger>
-            <TabsTrigger value="notifications" className="gap-2">
-              <Bell className="w-4 h-4" />
-              Notifications
-            </TabsTrigger>
-            <TabsTrigger value="security" className="gap-2">
-              <Shield className="w-4 h-4" />
-              Security
-            </TabsTrigger>
-          </TabsList>
+        {status === "loading" ? (
+          <div role="status" className="flex min-h-48 items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 text-sm text-muted-foreground">
+            <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Loading your settings…
+          </div>
+        ) : status !== "authenticated" ? (
+          <section className="space-y-3 rounded-2xl border border-border bg-card p-6">
+            <h2 className="font-display text-2xl">Sign in to see your settings</h2>
+            <Button asChild className="mt-2 h-11"><Link href="/auth/signin">Sign in</Link></Button>
+          </section>
+        ) : (
+          <Tabs defaultValue="profile" className="gap-5 md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:items-start md:gap-6">
+            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1 sm:grid-cols-4 md:grid-cols-1" aria-label="Account settings sections">
+              {tabs.map(({ value, label, icon: Icon }) => (
+                <TabsTrigger key={value} value={value} className="h-11 justify-start gap-2 px-3 sm:justify-center md:justify-start">
+                  <Icon aria-hidden="true" className="size-4" /> {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
 
-          <TabsContent value="profile" className="space-y-6">
-            <Card className="glass">
-              <CardHeader>
-                <CardTitle>Profile Information</CardTitle>
-                <CardDescription>
-                  Update your personal information
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <div className="flex items-center gap-6">
-                  <Avatar className="w-20 h-20">
-                    <AvatarImage src={userImage || undefined} alt={userName} />
-                    <AvatarFallback className="text-2xl bg-gradient-to-br from-primary/20 to-accent/20">
-                      {userInitials}
-                    </AvatarFallback>
+            <TabsContent value="profile" className="min-w-0 space-y-4">
+              <section className="overflow-hidden rounded-2xl border border-border bg-card">
+                <div className="flex min-w-0 items-center gap-4 border-b border-border px-5 py-5 sm:px-7">
+                  <Avatar className="size-12 sm:size-14">
+                    {session?.user?.image && <AvatarImage src={session.user.image} alt="" />}
+                    <AvatarFallback className="bg-muted font-semibold text-primary">{initials}</AvatarFallback>
                   </Avatar>
-                  <div>
-                    <Button variant="outline" onClick={handleUploadAvatar}>
-                      <Upload className="w-4 h-4 mr-2" />
-                      Change Avatar
-                    </Button>
-                    <p className="text-xs text-muted-foreground mt-2">
-                      JPG, PNG or GIF. Max 2MB.
-                    </p>
+                  <div className="min-w-0">
+                    <h2 className="font-display text-2xl">Your profile</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">Update your display name.</p>
                   </div>
                 </div>
-                <Separator />
-                <div className="grid md:grid-cols-2 gap-6">
-                  <div className="space-y-2">
-                    <Label htmlFor="name">Full Name</Label>
-                    <Input
-                      id="name"
-                      value={profile.name}
-                      onChange={(e) =>
-                        setProfile({ ...profile, name: e.target.value })
-                      }
-                      className="bg-card"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="email">Email Address</Label>
-                    <Input
-                      id="email"
-                      type="email"
-                      value={profile.email}
-                      disabled
-                      className="bg-card opacity-50"
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Email cannot be changed
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-              <CardFooter>
-                <Button onClick={handleSaveProfile} disabled={isSaving}>
-                  {isSaving && (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  )}
-                  Save Changes
-                </Button>
-              </CardFooter>
-            </Card>
-
-            <Card className="border-destructive/50">
-              <CardHeader>
-                <CardTitle className="text-destructive">Danger Zone</CardTitle>
-                <CardDescription>
-                  Permanently delete your account and all data
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  Once you delete your account, there is no going back. All your
-                  designs and generated images will be permanently deleted.
-                </p>
-              </CardContent>
-              <CardFooter>
-                <Button variant="destructive" onClick={handleDeleteAccount}>
-                  <Trash2 className="w-4 h-4 mr-2" />
-                  Delete Account
-                </Button>
-              </CardFooter>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="billing" className="space-y-6">
-            <Card className="glass">
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle>Current Plan</CardTitle>
-                    <CardDescription>
-                      You are currently on the {currentPlan?.name} plan
-                    </CardDescription>
-                  </div>
-                  <Badge variant="secondary" className="text-base px-4 py-1">
-                    {currentPlan?.name}
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-baseline gap-1 mb-4">
-                  <span className="text-4xl font-display font-bold">
-                    {currentPlan?.price}
-                  </span>
-                  <span className="text-muted-foreground">
-                    /{currentPlan?.period}
-                  </span>
-                </div>
-                <div className="bg-muted/50 rounded-xl p-4 mb-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium">Credits Used</span>
-                    <span className="text-sm font-bold">
-                      {isLoading ? "..." : usedCredits}/{totalCredits}
-                    </span>
-                  </div>
-                  <div className="w-full h-2 bg-background rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-primary to-emerald-500 rounded-full transition-all duration-500"
-                      style={{
-                        width: `${(usedCredits / totalCredits) * 100}%`,
-                      }}
-                    />
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-2">
-                    {credits !== null ? credits : "..."} credits remaining this
-                    month
-                  </p>
-                </div>
-                <ul className="space-y-2">
-                  {currentPlan?.features.slice(0, 4).map((feature) => (
-                    <li key={feature} className="flex items-center gap-2 text-sm">
-                      <Check className="w-4 h-4 text-primary" />
-                      {feature}
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-              <CardFooter className="flex gap-4">
-                <Button variant="outline" onClick={handleManageBilling}>
-                  Manage Billing
-                </Button>
-                <Button
-                  onClick={() => handleUpgradePlan("pro")}
-                  className="btn-shine"
-                >
-                  <Zap className="w-4 h-4 mr-2" />
-                  Upgrade Plan
-                </Button>
-              </CardFooter>
-            </Card>
-
-            <Card className="glass">
-              <CardHeader>
-                <CardTitle>Billing History</CardTitle>
-                <CardDescription>View your past invoices</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="text-center py-8 text-muted-foreground">
-                  <CreditCard className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                  <p className="text-sm">No billing history yet</p>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="notifications" className="space-y-6">
-            <Card className="glass">
-              <CardHeader>
-                <CardTitle>Email Notifications</CardTitle>
-                <CardDescription>
-                  Choose what emails you want to receive
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                {[
-                  {
-                    id: "emailUpdates",
-                    label: "Product Updates",
-                    description: "News about new features and improvements",
-                  },
-                  {
-                    id: "projectComplete",
-                    label: "Design Notifications",
-                    description: "Get notified when generations complete",
-                  },
-                  {
-                    id: "weeklyDigest",
-                    label: "Weekly Digest",
-                    description: "A summary of your activity each week",
-                  },
-                  {
-                    id: "marketing",
-                    label: "Marketing Emails",
-                    description: "Tips, offers, and promotional content",
-                  },
-                ].map((item) => (
-                  <div key={item.id} className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium">{item.label}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {item.description}
-                      </p>
+                <form className="space-y-5 p-5 sm:p-7" onSubmit={event => void saveProfile(event)}>
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="account-name">Name</Label>
+                      <Input className="h-11" id="account-name" autoComplete="name" value={name} onChange={event => { setDraftName(event.target.value); setNameFeedback(null); }} required maxLength={100} />
                     </div>
-                    <Switch
-                      checked={
-                        notifications[item.id as keyof typeof notifications]
-                      }
-                      onCheckedChange={(checked) => {
-                        setNotifications({
-                          ...notifications,
-                          [item.id]: checked,
-                        });
-                        toast.success(
-                          `${item.label} ${checked ? "enabled" : "disabled"}`
-                        );
-                      }}
-                    />
+                    <div className="space-y-2">
+                      <Label htmlFor="account-email">Email address</Label>
+                      <Input className="h-11" id="account-email" type="email" autoComplete="email" value={email} readOnly aria-describedby="account-email-help" />
+                      <p id="account-email-help" className="text-xs text-muted-foreground">Your sign-in email can’t be changed here.</p>
+                    </div>
                   </div>
-                ))}
-              </CardContent>
-            </Card>
-          </TabsContent>
+                  <Button type="submit" className="h-11 w-full sm:w-auto" disabled={isSaving || name.trim() === displayName.trim()}>
+                    {isSaving ? "Saving…" : "Save changes"}
+                  </Button>
+                  {nameFeedback && <p role={nameFeedback.kind === "error" ? "alert" : "status"} className={nameFeedback.kind === "error" ? "text-sm text-destructive" : "text-sm text-primary"}>{nameFeedback.message}</p>}
+                </form>
+              </section>
 
-          <TabsContent value="security" className="space-y-6">
-            <Card className="glass">
-              <CardHeader>
-                <CardTitle>Change Password</CardTitle>
-                <CardDescription>
-                  Update your password to keep your account secure
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="current">Current Password</Label>
-                  <Input id="current" type="password" className="bg-card" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="new">New Password</Label>
-                  <Input id="new" type="password" className="bg-card" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="confirm">Confirm New Password</Label>
-                  <Input id="confirm" type="password" className="bg-card" />
-                </div>
-              </CardContent>
-              <CardFooter>
-                <Button onClick={() => toast.info("Password update coming soon")}>
-                  Update Password
+              <section className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+                <h2 className="font-display text-2xl">Account and data</h2>
+                <p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">
+                  Self-service account deletion isn’t available here. You can remove individual redesigns from your gallery.
+                </p>
+                <Link href="/gallery" className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline">
+                  Open gallery <ArrowUpRight className="size-4" aria-hidden="true" />
+                </Link>
+              </section>
+
+              <section className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+                <h2 className="font-display text-2xl">Sign out</h2>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">Leave your RoomAI workspace on this device.</p>
+                <Button type="button" variant="outline" className="mt-4 h-11 gap-2" disabled={signOutState === "busy"} onClick={() => void leaveAccount()}>
+                  <LogOut aria-hidden="true" className="size-4" /> {signOutState === "busy" ? "Signing out…" : "Sign out"}
                 </Button>
-              </CardFooter>
-            </Card>
+                {signOutState === "error" && <p role="alert" className="mt-3 text-sm text-destructive">Couldn’t sign out. Try again.</p>}
+              </section>
+            </TabsContent>
 
-            <Card className="glass">
-              <CardHeader>
-                <CardTitle>Two-Factor Authentication</CardTitle>
-                <CardDescription>
-                  Add an extra layer of security to your account
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-medium">Status</p>
-                    <p className="text-sm text-muted-foreground">
-                      Two-factor authentication is currently disabled
-                    </p>
+            <TabsContent value="billing" className="min-w-0 space-y-4">
+              <section className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+                <h2 className="font-display text-2xl">Credit balance</h2>
+                {balance.kind === "ready" ? (
+                  <div className="mt-4 flex flex-wrap items-baseline gap-2">
+                    <p className="font-display text-5xl tabular-nums text-primary">{balance.value}</p>
+                    <p className="text-sm text-muted-foreground">credits available</p>
                   </div>
-                  <Badge variant="secondary">Disabled</Badge>
-                </div>
-              </CardContent>
-              <CardFooter>
-                <Button
-                  variant="outline"
-                  onClick={() => toast.info("2FA setup coming soon")}
-                >
-                  Enable 2FA
-                </Button>
-              </CardFooter>
-            </Card>
-          </TabsContent>
-        </Tabs>
+                ) : balance.kind === "loading" ? (
+                  <p role="status" className="mt-3 text-sm text-muted-foreground">Loading your balance…</p>
+                ) : (
+                  <div className="mt-3 space-y-3">
+                    <p role="alert" className="text-sm text-destructive">Your balance couldn’t load.</p>
+                    <Button variant="outline" className="h-11" onClick={() => void loadCredits()}>Try again</Button>
+                  </div>
+                )}
+              </section>
+              <section className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+                <h2 className="font-display text-2xl">Paid plans</h2>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">Paid plans and credit purchases are not available yet.</p>
+                <Button asChild variant="outline" className="mt-4 h-11 gap-2"><Link href="/pricing">View billing availability <ArrowUpRight aria-hidden="true" className="size-4" /></Link></Button>
+              </section>
+            </TabsContent>
+
+            <TabsContent value="security" className="min-w-0">
+              <section className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+                <h2 className="font-display text-2xl">Password and sign-in</h2>
+                <p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">If you sign in with a password, request a reset link by email. If you use Google, manage your password in your Google account.</p>
+                <Button asChild variant="outline" className="mt-4 h-11"><Link href="/auth/forgot-password">Request a password reset</Link></Button>
+              </section>
+            </TabsContent>
+
+            <TabsContent value="notifications" className="min-w-0">
+              <section className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+                <h2 className="font-display text-2xl">Notification preferences</h2>
+                <p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">Notification controls aren’t available in RoomAI yet.</p>
+                <Link href="/help" className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline">
+                  <CircleHelp aria-hidden="true" className="size-4" /> Visit help
+                </Link>
+              </section>
+            </TabsContent>
+          </Tabs>
+        )}
       </div>
     </DashboardLayout>
   );

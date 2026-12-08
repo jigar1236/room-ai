@@ -1,223 +1,77 @@
-"use client";
-
-import { DashboardLayout } from "@/components/dashboard-layout";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-// import {
-//   Accordion,
-//   AccordionContent,
-//   AccordionItem,
-//   AccordionTrigger,
-// } from "@/components/ui/accordion";
-import {
-  HelpCircle,
-  Mail,
-  MessageCircle,
-  Book,
-  Video,
-  Zap,
-  Upload,
-  Palette,
-  Download,
-} from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowUpRight, ChevronDown, ImagePlus, KeyRound, Wallet } from "lucide-react";
+import { MarketingLayout } from "@/components/marketing-layout";
+import { Button } from "@/components/ui/button";
 
-const faqs = [
-  {
-    question: "How do I generate my first design?",
-    answer:
-      "Simply go to the Dashboard, upload a photo of your room, select a design style, and click Generate. Our AI will create 4 unique design variations for you in about 30 seconds.",
-  },
-  {
-    question: "What image formats are supported?",
-    answer:
-      "We support JPEG, PNG, and WebP image formats. For best results, use well-lit photos with a resolution of at least 512x512 pixels. Maximum file size is 10MB.",
-  },
-  {
-    question: "How many credits does each generation cost?",
-    answer:
-      "Each design generation uses 1 credit and produces 4 design variations. Free users get 5 credits per month, while Pro users get 100 credits.",
-  },
-  {
-    question: "Can I download my generated designs?",
-    answer:
-      "Yes! You can download any generated design in both PNG and JPG formats. Simply hover over a design and click the download button.",
-  },
-  {
-    question: "What design styles are available?",
-    answer:
-      "We offer 12+ design styles including Modern Minimalist, Scandinavian, Industrial, Bohemian, Japanese Zen, Coastal, and many more. Each style is carefully curated to provide authentic design aesthetics.",
-  },
-  {
-    question: "How do I get more credits?",
-    answer:
-      "You can upgrade to our Pro plan for 100 monthly credits, or purchase additional credit packs. Visit the Pricing page to see all options.",
-  },
+export const metadata: Metadata = {
+  title: "Help center | RoomAI",
+  description: "Get help with room photos, design instructions, sign-in, and credits.",
+};
+
+const topics = [
+  { icon: ImagePlus, href: "#photos", label: "Photos & designs", detail: "Upload, describe an edit, and save the result." },
+  { icon: KeyRound, href: "#account", label: "Sign-in", detail: "Verify your email or recover your password." },
+  { icon: Wallet, href: "#credits", label: "Credits & payments", detail: "See your balance and what is available." },
 ];
 
-const guides = [
-  {
-    icon: Upload,
-    title: "Uploading Photos",
-    description: "Learn how to take and upload the perfect room photo",
-  },
-  {
-    icon: Palette,
-    title: "Choosing Styles",
-    description: "Explore our design styles and find your perfect match",
-  },
-  {
-    icon: Zap,
-    title: "AI Generation",
-    description: "Understand how our AI transforms your space",
-  },
-  {
-    icon: Download,
-    title: "Downloading Designs",
-    description: "Save and share your generated designs",
-  },
+const sections = [
+  { id: "photos", title: "Photos & designs", items: [
+    ["What photo should I use?", "Start with a clear JPEG, PNG, or WebP photo. Stand back so the main walls and furniture are in the frame. Avoid photos that reveal people, addresses, or other private details."],
+    ["How should I write my instructions?", "Tell RoomAI what should change and what must stay. For example: keep the sofa and floor, paint only the far wall sage, and add a floor lamp beside the sofa."],
+    ["What if a design does not finish?", "Check your connection, then retry from the studio. If the problem continues, write down the error and when it occurred. Do not upload a sensitive photo as a troubleshooting example."],
+    ["Where are my saved designs?", "Open Gallery to see saved designs. Use the image controls to view, favorite, or download the versions you want to keep."],
+  ] },
+  { id: "account", title: "Sign-in", items: [
+    ["Why can’t I sign in with my email?", "Use the email you registered with and complete email verification first. Look in your spam folder if the verification message does not appear."],
+    ["How can I reset my password?", "Open the sign-in screen and choose Forgot password. Enter your registered email, then follow the instructions in the reset email."],
+  ] },
+  { id: "credits", title: "Credits & payments", items: [
+    ["Where can I see my credits?", "Your current credit balance is in the studio. Review the displayed cost before starting a redesign."],
+    ["Can I buy more credits or start a subscription?", "Not yet. Paid plans and credit purchases are currently unavailable."],
+  ] },
 ];
 
 export default function HelpPage() {
   return (
-    <DashboardLayout>
-      <div className="max-w-4xl mx-auto space-y-8">
-        {/* Header */}
-        <div className="text-center animate-fade-in">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-primary/10 flex items-center justify-center mb-4">
-            <HelpCircle className="w-8 h-8 text-primary" />
-          </div>
-          <h1 className="text-3xl md:text-4xl font-display font-bold">
-            Help Center
-          </h1>
-          <p className="text-muted-foreground mt-2 max-w-md mx-auto">
-            Find answers to common questions and learn how to get the most out
-            of RoomAI
-          </p>
-        </div>
-
-        {/* Quick Links */}
-        <div className="grid sm:grid-cols-2 gap-4 animate-fade-in">
-          <Card className="glass glass-hover cursor-pointer">
-            <CardHeader className="pb-2">
-              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center mb-2">
-                <MessageCircle className="w-5 h-5 text-primary" />
+    <MarketingLayout>
+      <div className="mx-auto w-full max-w-5xl px-5 py-12 sm:px-8 sm:py-16">
+        <header className="max-w-2xl">
+          <p className="text-xs font-semibold uppercase tracking-[.2em] text-primary">RoomAI support</p>
+          <h1 className="mt-4 font-display text-5xl font-medium tracking-tight sm:text-6xl">How can we help?</h1>
+          <p className="mt-4 text-base leading-7 text-muted-foreground sm:text-lg">Practical answers for everything from your first room photo to getting back into your account.</p>
+        </header>
+        <nav aria-label="Help topics" className="mt-8 grid gap-3 sm:grid-cols-3">
+          {topics.map(({ icon: Icon, href, label, detail }) => (
+            <a key={href} href={href} className="group rounded-2xl border border-border bg-card p-5 transition-colors hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+              <div className="flex items-center justify-between gap-3"><Icon aria-hidden="true" className="size-5 text-primary" /><ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground group-hover:text-primary" /></div>
+              <span className="mt-4 block font-semibold">{label}</span>
+              <span className="mt-1 block text-sm leading-6 text-muted-foreground">{detail}</span>
+            </a>
+          ))}
+        </nav>
+        <div className="mt-12 space-y-10">
+          {sections.map(({ id, title, items }) => (
+            <section key={id} id={id} className="scroll-mt-28" aria-labelledby={id + "-heading"}>
+              <h2 id={id + "-heading"} className="font-display text-3xl font-medium tracking-tight">{title}</h2>
+              <div className="mt-4 divide-y divide-border rounded-2xl border border-border bg-card">
+                {items.map(([question, answer]) => (
+                  <details key={question} className="group">
+                    <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 px-4 py-3.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary sm:px-5 sm:text-base [&::-webkit-details-marker]:hidden">
+                      {question}<ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+                    </summary>
+                    <p className="max-w-3xl px-4 pb-5 text-sm leading-6 text-muted-foreground sm:px-5 sm:text-base">{answer}</p>
+                  </details>
+                ))}
               </div>
-              <CardTitle className="text-lg">Contact Support</CardTitle>
-              <CardDescription>
-                Get help from our support team
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button variant="outline" asChild className="w-full">
-                <Link href="/contact">
-                  <Mail className="w-4 h-4 mr-2" />
-                  Send Message
-                </Link>
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Card className="glass glass-hover cursor-pointer">
-            <CardHeader className="pb-2">
-              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center mb-2">
-                <Book className="w-5 h-5 text-primary" />
-              </div>
-              <CardTitle className="text-lg">Documentation</CardTitle>
-              <CardDescription>
-                Detailed guides and tutorials
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button variant="outline" className="w-full">
-                <Video className="w-4 h-4 mr-2" />
-                View Guides
-              </Button>
-            </CardContent>
-          </Card>
+            </section>
+          ))}
         </div>
-
-        {/* Quick Start Guides */}
-        <Card className="glass animate-fade-in">
-          <CardHeader>
-            <CardTitle>Quick Start Guides</CardTitle>
-            <CardDescription>
-              Learn the basics in just a few minutes
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid sm:grid-cols-2 gap-4">
-              {guides.map((guide, index) => (
-                <div
-                  key={guide.title}
-                  className={`flex items-start gap-3 p-4 rounded-xl bg-muted/50 hover:bg-muted transition-colors cursor-pointer animate-fade-in stagger-${index + 1}`}
-                >
-                  <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                    <guide.icon className="w-5 h-5 text-primary" />
-                  </div>
-                  <div>
-                    <h3 className="font-medium text-foreground">
-                      {guide.title}
-                    </h3>
-                    <p className="text-sm text-muted-foreground">
-                      {guide.description}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* FAQs */}
-        <Card className="glass animate-fade-in">
-          <CardHeader>
-            <CardTitle>Frequently Asked Questions</CardTitle>
-            <CardDescription>
-              Quick answers to common questions
-            </CardDescription>
-          </CardHeader>
-          {/* <CardContent>
-            <Accordion type="single" collapsible className="w-full">
-              {faqs.map((faq, index) => (
-                <AccordionItem key={index} value={`item-${index}`}>
-                  <AccordionTrigger className="text-left">
-                    {faq.question}
-                  </AccordionTrigger>
-                  <AccordionContent className="text-muted-foreground">
-                    {faq.answer}
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
-          </CardContent> */}
-        </Card>
-
-        {/* Still Need Help */}
-        <Card className="glass gradient-border animate-fade-in">
-          <CardContent className="pt-6">
-            <div className="text-center space-y-4">
-              <h3 className="font-display text-xl font-semibold">
-                Still need help?
-              </h3>
-              <p className="text-muted-foreground text-sm max-w-md mx-auto">
-                Our support team is here to help. Send us a message and we'll
-                get back to you within 24 hours.
-              </p>
-              <Button asChild className="btn-shine">
-                <Link href="/contact">Contact Support</Link>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
+          <p className="text-sm text-muted-foreground">Need more help with a problem?</p>
+          <Button asChild variant="outline" className="min-h-11"><Link href="/contact">Support options <ArrowUpRight aria-hidden="true" className="size-4" /></Link></Button>
+        </div>
       </div>
-    </DashboardLayout>
+    </MarketingLayout>
   );
 }
-
